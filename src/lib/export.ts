@@ -32,7 +32,6 @@ export interface ExportStation {
   id: string
   name: string
   hardwareId?: string
-  sendIntervalS?: number | null
 }
 
 export interface ExportRequest {
@@ -42,7 +41,7 @@ export interface ExportRequest {
   raw?: boolean
   range: DateRange
   format: ExportFormat
-  /** Área pública: endpoints /api/public, sem colunas nem menções de cobertura. */
+  /** Área pública: endpoints /api/public (sem leituras brutas). A cobertura vem da API nos dois casos. */
   publicMode?: boolean
   timezone?: string
 }
@@ -58,8 +57,6 @@ export const SITUATION_LABEL = {
   partial: "PARCIAL",
   noData: "SEM_DADOS",
   unknown: "COBERTURA_DESCONHECIDA",
-  /** Área pública (sem cobertura): bucket com leitura. */
-  hasData: "COM_DADOS",
 } as const
 
 // ------------------------------------------------------------------ coleta
@@ -123,10 +120,9 @@ function tzLabel(tz: string) {
 const START_DESC: Record<Bucket, string> = { HOUR: "Início da hora", DAY: "Dia", WEEK: "Início da semana", MONTH: "Início do mês" }
 
 export function seriesSheet(req: ExportRequest, st: ExportStation, parts: PrecipitationSeries[], tz: string): Sheet {
-  if (req.publicMode) return publicSeriesSheet(req, st, parts, tz)
   const rows: Cell[][] = []
   for (const s of parts) {
-    for (const r of buildSeriesTable(s, st.sendIntervalS).rows) {
+    for (const r of buildSeriesTable(s).rows) {
       const situation =
         r.mm == null
           ? SITUATION_LABEL.noData
@@ -140,7 +136,7 @@ export function seriesSheet(req: ExportRequest, st: ExportStation, parts: Precip
         wall(r.start, tz),
         r.mm,
         r.readings,
-        r.expected == null ? null : Math.round(r.expected),
+        r.expected == null ? null : Math.round(r.expected * 10) / 10,
         r.coverage == null ? null : Math.round(r.coverage * 10) / 10,
         situation,
       ])
@@ -156,30 +152,11 @@ export function seriesSheet(req: ExportRequest, st: ExportStation, parts: Precip
       { header: "leituras_recebidas", type: "integer", description: "Pacotes recebidos no período" },
       {
         header: "leituras_esperadas",
-        type: "integer",
-        description: "Pacotes esperados (duração ÷ intervalo de envio); vazio se o intervalo é desconhecido",
+        type: "number",
+        description: "Pacotes esperados pelo intervalo de envio vigente (calculado pela API); vazio se não estimável (não é zero)",
       },
-      { header: "cobertura_pct", type: "number", description: "Recebidas ÷ esperadas, em % (máx. 100); vazio se não estimável" },
+      { header: "cobertura_pct", type: "number", description: "Recebidas ÷ esperadas, em % (máx. 100); vazio se não estimável (não é 0%)" },
       { header: "situacao", type: "string", description: "COMPLETO, PARCIAL, SEM_DADOS ou COBERTURA_DESCONHECIDA" },
-    ],
-    rows,
-  }
-}
-
-/** Área pública: sem colunas de cobertura (cobertura é dado do produtor/admin); situação só COM_DADOS|SEM_DADOS. */
-function publicSeriesSheet(req: ExportRequest, st: ExportStation, parts: PrecipitationSeries[], tz: string): Sheet {
-  const rows: Cell[][] = []
-  for (const s of parts)
-    for (const r of buildSeriesTable(s, null).rows)
-      rows.push([st.name, wall(r.start, tz), r.mm, r.readings, r.mm == null ? SITUATION_LABEL.noData : SITUATION_LABEL.hasData])
-  return {
-    name: st.name,
-    columns: [
-      { header: "estacao", type: "string", description: "Nome da estação" },
-      { header: "inicio", type: req.bucket === "HOUR" ? "datetime" : "date", description: `${START_DESC[req.bucket]} (${tzLabel(tz)})` },
-      { header: "chuva_mm", type: "number", description: "Chuva acumulada no período, em mm (vazio = sem dados, não é zero)" },
-      { header: "leituras_recebidas", type: "integer", description: "Pacotes recebidos no período" },
-      { header: "situacao", type: "string", description: "COM_DADOS ou SEM_DADOS" },
     ],
     rows,
   }
@@ -342,7 +319,7 @@ export function exportMeta(req: ExportRequest): [string, string][] {
       "Aviso",
       req.raw
         ? 'Uma linha por pacote recebido. Intervalos sem linha são pacotes não recebidos — NÃO significam chuva zero. "Pacotes perdidos antes" vem das lacunas da sequência (a sequência reinicia quando o equipamento religa).'
-        : `Períodos sem leitura aparecem com chuva vazia e situação "${SITUATION_LABEL.noData}": ausência de dado NÃO significa chuva zero.${req.publicMode ? "" : " Cobertura abaixo de 100% indica acumulado parcial."}`,
+        : `Períodos sem leitura aparecem com chuva vazia e situação "${SITUATION_LABEL.noData}": ausência de dado NÃO significa chuva zero. Cobertura abaixo de 100% indica acumulado parcial; cobertura vazia significa que não dá para estimar (não é 0%).`,
     ],
   ]
 }

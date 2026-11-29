@@ -14,7 +14,7 @@ import {
 } from "date-fns"
 import { ptBR } from "date-fns/locale"
 import { DEFAULT_TIMEZONE } from "./api/endpoints"
-import type { Bucket, PrecipitationSeries } from "./api/types"
+import type { Bucket, PrecipitationPoint, PrecipitationSeries } from "./api/types"
 
 /** Período máximo aceito pela API por granularidade (dias). */
 export const MAX_DAYS: Record<Bucket | "RAW", number> = { HOUR: 93, DAY: 1100, WEEK: 3660, MONTH: 10980, RAW: 93 }
@@ -100,9 +100,9 @@ export interface SeriesRow {
   /** null = nenhum pacote recebido no bucket (sem dado ≠ chuva zero). */
   mm: number | null
   readings: number
-  /** Leituras esperadas no bucket (duração ÷ intervalo de envio). null se o intervalo é desconhecido. */
+  /** Leituras esperadas no bucket (calculadas pela API). null = não estimável ou bucket ausente da resposta. */
   expected: number | null
-  /** 0–100; null se não dá para estimar. */
+  /** 0–100; null = não dá para estimar (nunca 0%). */
   coverage: number | null
 }
 
@@ -110,64 +110,50 @@ export interface SeriesTable {
   rows: SeriesRow[]
   totalMm: number
   readings: number
+  /** Esperadas no período inteiro (inclui buckets sem leitura), da API; null = desconhecido. */
   expected: number | null
+  /** Cobertura do período (razão das somas), da API; null = não dá para estimar. */
   coverage: number | null
   bucketsWithData: number
 }
 
 /**
- * Completa a série da API com os buckets vazios (a API omite buckets sem leitura)
- * e estima a cobertura temporal de cada bucket a partir de readingsCount e do
- * intervalo de envio reportado pela estação.
+ * Completa a série da API com os buckets vazios (a API omite buckets sem leitura). A cobertura vem
+ * pronta da API (`expectedReadings`/`coveragePct`, por ponto e na série). Bucket ausente da resposta
+ * fica com cobertura `null`: a API não informa as esperadas dele, e "não estimável" nunca vira 0%
+ * (a cobertura da série já conta esses buckets).
  */
-export function buildSeriesTable(series: PrecipitationSeries, sendIntervalS?: number | null): SeriesTable {
+export function buildSeriesTable(series: PrecipitationSeries): SeriesTable {
   const tz = series.timezone || DEFAULT_TIMEZONE
   const from = new Date(series.from)
   const to = new Date(series.to)
   const byStart = new Map(series.points.map((p) => [new Date(p.bucketStart).getTime(), p]))
+  const row = (start: Date, p: PrecipitationPoint | undefined): SeriesRow => ({
+    start,
+    label: bucketLabel(start, series.bucket, tz),
+    mm: p ? p.precipitationMm : null,
+    readings: p?.readingsCount ?? 0,
+    expected: p?.expectedReadings ?? null,
+    coverage: p?.coveragePct ?? null,
+  })
   const rows: SeriesRow[] = []
   let cur = align(from, series.bucket, tz)
   let guard = 0
   while (cur.getTime() < to.getTime() && guard++ < 20_000) {
-    const nxt = next(cur, series.bucket)
     const start = new Date(cur.getTime())
-    const effSeconds = (Math.min(nxt.getTime(), to.getTime()) - Math.max(cur.getTime(), from.getTime())) / 1000
-    const p = byStart.get(start.getTime())
+    rows.push(row(start, byStart.get(start.getTime())))
     byStart.delete(start.getTime())
-    const expected = sendIntervalS && sendIntervalS > 0 ? effSeconds / sendIntervalS : null
-    const readings = p?.readingsCount ?? 0
-    rows.push({
-      start,
-      label: bucketLabel(start, series.bucket, tz),
-      mm: p ? p.precipitationMm : null,
-      readings,
-      expected,
-      coverage: expected ? Math.min(100, (readings / expected) * 100) : null,
-    })
-    cur = nxt
+    cur = next(cur, series.bucket)
   }
   // Pontos que não casaram com o alinhamento local (fuso divergente) não são descartados.
-  for (const p of byStart.values()) {
-    const start = new Date(p.bucketStart)
-    rows.push({
-      start,
-      label: bucketLabel(start, series.bucket, tz),
-      mm: p.precipitationMm,
-      readings: p.readingsCount,
-      expected: null,
-      coverage: null,
-    })
-  }
+  for (const p of byStart.values()) rows.push(row(new Date(p.bucketStart), p))
   rows.sort((a, b) => a.start.getTime() - b.start.getTime())
-  const readings = rows.reduce((s, r) => s + r.readings, 0)
-  const expectedRows = rows.filter((r) => r.expected != null)
-  const expected = expectedRows.length === rows.length ? rows.reduce((s, r) => s + (r.expected ?? 0), 0) : null
   return {
     rows,
     totalMm: series.totalMm,
-    readings,
-    expected,
-    coverage: expected ? Math.min(100, (readings / expected) * 100) : null,
+    readings: series.readingsCount ?? rows.reduce((s, r) => s + r.readings, 0),
+    expected: series.expectedReadings ?? null,
+    coverage: series.coveragePct ?? null,
     bucketsWithData: rows.filter((r) => r.mm != null).length,
   }
 }

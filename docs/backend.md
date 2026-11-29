@@ -96,22 +96,29 @@ Pluviômetro ──ESP-NOW──▶ Gateway (Wi-Fi do produtor)
 ## Telemetria (`/api/stations/{id}/...`)
 
 - `overview`: última leitura, último status e totais de hoje, 24 h, 7 dias e 30 dias.
-- `precipitation`: série agregada com `bucket` = `HOUR | DAY | WEEK | MONTH`, com `readingsCount` por bucket.
+- `overview`: totais com a cobertura de cada janela (`*CoveragePct`; 24 h/7/30 dias são janelas móveis).
+- `precipitation`: série agregada com `bucket` = `HOUR | DAY | WEEK | MONTH`, com `readingsCount`,
+  `expectedReadings` e `coveragePct` por bucket e na série (a da série inclui os buckets sem leitura).
 - `readings` e `status`: dados brutos, paginados, do mais recente ao mais antigo. `config-reports`: histórico do `conf`.
 - Períodos `[from, to)` em ISO-8601. `to` padrão = agora. Há limite por consulta: brutos e série HOUR até
   93 dias, DAY até ~1100 dias (ver o spec). Erros `INVALID_PERIOD` e `PERIOD_TOO_LONG`.
 - `timezone` (IANA, padrão `America/Sao_Paulo`) alinha dia, semana, mês e "hoje".
 - **Buckets sem leitura não aparecem na resposta** (o TimescaleDB Apache não tem `time_bucket_gapfill`).
-  Sem dado ≠ chuva zero: o front completa as lacunas com `null` e estima a cobertura (ver "Cobertura
-  temporal" no `CLAUDE.md`).
+  Sem dado ≠ chuva zero: o front completa as lacunas com `null` (ver "Cobertura temporal" no `CLAUDE.md`).
+- **Cobertura temporal calculada pela API**: esperadas = duração ÷ intervalo de envio vigente em cada trecho
+  (histórico do `conf`; antes do primeiro, vale o primeiro), recortada a `[from, to)`, a agora e à vida da estação;
+  cobertura = recebidas ÷ esperadas, máx. 100%. `null` = não dá para estimar (nunca 0%). Leituras contadas por
+  `measuredAt` (pacotes distintos).
 - O ADMIN lê também estações excluídas. O PRODUCER só lê as próprias ativas.
 
 ## Área pública (`/api/public/stations`)
 
-- Sem login e sem sessão. `GET /` lista todas as estações públicas, sem paginação (para o mapa).
+- Sem login e sem sessão. `GET /` lista todas as estações públicas, sem paginação (mapa e cards da home), com
+  `lastReadingAt`/`lastReadingMm` (mm da última leitura; `null` se nunca enviou), `last24hMm` e `monthMm` (mês
+  corrente no fuso do parâmetro `timezone`; `null` se não houve leitura no mês).
   `GET /{id}` traz os totais e `GET /{id}/precipitation` traz a série.
 - Só estações com `isPublic` e não excluídas; o resto dá 404. Os DTOs públicos **nunca** trazem dono, chip ID,
-  descrição, gateway ou intervalo de envio. Por isso a área pública não consegue estimar cobertura.
+  descrição, gateway ou intervalo de envio. A cobertura chega pronta (mesmos campos da área logada).
 
 ## Erros
 
@@ -132,8 +139,8 @@ Tópicos `pluviffar/{gateway_id}/{dados|conf|status}`. O `id` no payload é o ch
 
 - `seq` crescente por estação: lacunas indicam pacotes perdidos (o front calcula `pacotes_perdidos_antes`
   na exportação).
-- `sendIntervalS` (de `tempo_envio`) é a base da estimativa de cobertura. Estação que nunca mandou `conf`
-  tem `sendIntervalS` nulo, e aí a cobertura não é estimável.
+- `sendIntervalS` (de `tempo_envio`) é a base do cálculo de cobertura (feito na API). Estação que nunca mandou
+  `conf` tem `sendIntervalS` nulo, e aí a cobertura é `null` (não estimável).
 - Uma versão futura do protocolo deve passar os campos para inglês. Por enquanto o worker recebe a v1.0.
 
 ## Pendências conhecidas no backend

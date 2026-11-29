@@ -11,7 +11,7 @@ import { fmtDateTime, fmtNumber, fmtRelative, freshness, mm24h } from "@/lib/for
 import { cn } from "@/lib/utils"
 import { DeviceSummary } from "./device-summary"
 import { ExportForm } from "./export-form"
-import { RainTotals, useTotalsCoverage } from "./rain-totals"
+import { RainTotals } from "./rain-totals"
 import { SeriesPanel } from "./series-panel"
 import { StationMap } from "./station-map"
 import { ConfigReportsTable, ReadingsTable, StatusTable } from "./telemetry-tables"
@@ -31,13 +31,11 @@ function Row({ k, v }: { k: string; v: ReactNode }) {
 /** Aba Chuva: totais Hoje/7/30 dias em destaque, "Mais informações" (status do equipamento) recolhido e série com gráfico grande. */
 function RainTab({ station, overview }: { station: Station; overview: StationOverview | undefined }) {
   const [open, setOpen] = useState(false)
-  const coverage = useTotalsCoverage(station.id, station.sendIntervalS)
   const last = overview?.lastReading?.measuredAt
   return (
     <div className="flex flex-col gap-4">
       <RainTotals
         totals={overview?.precipitation}
-        coverage={coverage}
         neverReported={overview ? !overview.lastReading : false}
         windows={["today", "last7d", "last30d"]}
         featured
@@ -63,7 +61,6 @@ function RainTab({ station, overview }: { station: Station; overview: StationOve
         key={station.id}
         stationId={station.id}
         mode="private"
-        sendIntervalS={station.sendIntervalS}
         initial="7"
         chartClassName="h-[clamp(18rem,45svh,30rem)]"
       />
@@ -170,7 +167,7 @@ export function StationTabs({
           </CardHeader>
           <CardContent>
             <ExportForm
-              stations={[{ id: station.id, name: station.name, hardwareId: station.hardwareId, sendIntervalS: station.sendIntervalS ?? null }]}
+              stations={[{ id: station.id, name: station.name, hardwareId: station.hardwareId }]}
               lockStations
             />
           </CardContent>

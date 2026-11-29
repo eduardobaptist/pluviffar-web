@@ -54,7 +54,7 @@ const FORMATS = [
  * Exportação de chuva das estações (CSV/XLSX): agregados por hora/dia/semana/mês ou, com o switch
  * "Exportar cada leitura", um registro por pacote (desabilita o "Agrupar por").
  * Formulário em página/aba — nunca em dialog.
- * `publicMode`: endpoints públicos, sem colunas de cobertura; leituras indisponíveis (a API pública não as expõe).
+ * `publicMode`: endpoints públicos (mesmas colunas, cobertura vinda da API); leituras indisponíveis (a API pública não as expõe).
  */
 export function ExportForm({
   stations,

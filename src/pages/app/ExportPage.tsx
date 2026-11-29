@@ -24,7 +24,7 @@ export function ExportPage() {
               <Skeleton className="h-96" />
             ) : (
               <ExportForm
-                stations={q.data.content.map((s) => ({ id: s.id, name: s.name, hardwareId: s.hardwareId, sendIntervalS: s.sendIntervalS ?? null }))}
+                stations={q.data.content.map((s) => ({ id: s.id, name: s.name, hardwareId: s.hardwareId }))}
                 {...(station.length ? { defaultStationIds: station } : {})}
               />
             )}

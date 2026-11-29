@@ -132,6 +132,10 @@ export interface PrecipitationPoint {
   bucketStart: string
   precipitationMm: number
   readingsCount: number
+  /** Leituras esperadas no bucket (real); null = intervalo de envio desconhecido. */
+  expectedReadings?: number | null
+  /** Cobertura temporal (%, 0–100); null = não dá para estimar (nunca 0%). */
+  coveragePct?: number | null
 }
 
 export interface PrecipitationSeries {
@@ -141,6 +145,12 @@ export interface PrecipitationSeries {
   from: string
   to: string
   totalMm: number
+  /** Σ leituras recebidas no período. */
+  readingsCount: number
+  /** Σ esperadas no período inteiro, incluindo buckets sem leitura; null = desconhecido. */
+  expectedReadings?: number | null
+  /** Cobertura do período (razão das somas, 0–100); null = não dá para estimar. */
+  coveragePct?: number | null
   points: PrecipitationPoint[]
 }
 
@@ -149,6 +159,11 @@ export interface PrecipitationTotals {
   last24hMm: number
   last7dMm: number
   last30dMm: number
+  /** Cobertura de cada janela (%, 0–100); null = não dá para estimar (nunca 0%). */
+  todayCoveragePct?: number | null
+  last24hCoveragePct?: number | null
+  last7dCoveragePct?: number | null
+  last30dCoveragePct?: number | null
 }
 
 export interface StationOverview {
@@ -166,6 +181,10 @@ export interface PublicStationSummary {
   longitude: number
   lastReadingAt?: string | null
   last24hMm: number
+  /** mm da leitura mais recente; 0 = sem chuva nela; null = nunca enviou. */
+  lastReadingMm?: number | null
+  /** Acumulado do mês corrente (dia 1 00:00 no fuso → agora); null = nenhuma leitura no mês (≠ 0 mm). */
+  monthMm?: number | null
 }
 
 export interface PublicStationDetail {

@@ -52,7 +52,7 @@ npm test           # vitest (lógica pura: séries, cobertura, CSV/XLSX, distân
   um componente, veja se existe no shadcn.
 - **Ausência de medição nunca é chuva zero.** Buckets sem leitura são `null` ("Sem dados"), totais de
   estação que nunca enviou mostram "Sem dados", e todo agregado exibe a **cobertura temporal** (ou o aviso
-  de que não é estimável). Veja "Cobertura temporal" abaixo.
+  de que não é estimável — `null` é "não dá para estimar", nunca 0%). Veja "Cobertura temporal" abaixo.
 - Toda chamada HTTP passa por `src/lib/api/` (cliente + endpoints). Componentes não chamam `fetch`.
 - Textos da UI em pt-BR. Mensagens de erro da API (`ApiError.message`) já vêm prontas em pt-BR — exiba-as.
 - Tokens semânticos (`bg-primary`, `text-muted-foreground`, `bg-success`…) — nada de hex em componentes.
@@ -70,7 +70,7 @@ src/
     api/endpoints.ts        funções por recurso (authApi, usersApi, gatewaysApi, stationsApi, publicApi);
                             stationsApi.listAll pagina até 10×100, markFavorite/unmarkFavorite
     schemas.ts              schemas Zod dos formulários (limites do openapi)
-    period.ts               períodos, buckets, completar lacunas, estimar cobertura, fatiar períodos
+    period.ts               períodos, buckets, completar lacunas (cobertura vem da API), fatiar períodos
     rain-calendar.ts        escala de cores do calendário (faixas fixas de mm/dia) e agrupamento por mês
     export.ts               exportação CSV/XLSX (agregados de chuva ou cada leitura; coleta + geração do arquivo)
     format.ts               formatação pt-BR (mm, datas no fuso, idade, uptime, atualidade)
@@ -86,9 +86,10 @@ src/
     form/                   form-field, api-errors, form-root-error, *-form (estação, gateway,
                             usuário, troca de senha)
     home/                   rain-gauge-animation (SVG + keyframes `.pluvio-*` no index.css, respeita reduced-motion; usada
-                            na seção "Como funciona"), station-carousel (carrossel do hero, shadcn `carousel`/embla)
+                            na seção "Como funciona"), station-carousel (carrossel do hero, shadcn `carousel`/embla;
+                            card com Chovendo/Choveu/Sem chuva, 24 h e acumulado do mês)
     station/                precipitation-chart, series-panel, period-controls, date-range-picker,
-                            rain-totals (+ useTotalsCoverage; `featured`/`windows` no painel), rain-calendar, device-summary, telemetry-tables,
+                            rain-totals (cobertura de `PrecipitationTotals`; `featured`/`windows` no painel), rain-calendar, device-summary, telemetry-tables,
                             station-map, export-form,
                             station-tabs (abas Chuva/Leituras/Status/Configuração/Exportar, iguais no painel e no detalhe)
   pages/                    uma página por rota (ver mapa de rotas)
@@ -103,7 +104,7 @@ src/
 
 | Rota | Acesso | Conteúdo | Endpoints |
 | --- | --- | --- | --- |
-| `/` | público | hero com carrossel de estações ao lado (desktop) / abaixo (celular): mais próximas (geolocalização pedida ao abrir; sem permissão → atualizadas recentemente); mapa; seção `#como-funciona` (pluviômetro animado + passos + privacidade) — o link "Sobre" do cabeçalho é essa âncora | `GET /api/public/stations` |
+| `/` | público | hero com carrossel de estações ao lado (desktop) / abaixo (celular): mais próximas (geolocalização pedida ao abrir; sem permissão → atualizadas recentemente); cada card mostra **Chovendo** (com animação: `lastReadingMm > 0` e `lastReadingAt` de até 30 min), **Choveu** (`last24hMm > 0`, sem animação) ou **Sem chuva**, a chuva de 24 h e o acumulado do mês (`monthMm`; `null` = "Sem dados", nunca 0 mm); mapa; seção `#como-funciona` (pluviômetro animado + passos + privacidade) — o link "Sobre" do cabeçalho é essa âncora | `GET /api/public/stations` |
 | `/mapa` | público | lista filtrável + mapa | idem |
 | `/estacoes` | público | tabela de estações públicas | idem |
 | `/estacoes/:id?tab=chuva\|localizacao\|exportar` | público | mesmo padrão do `StationTabs`: aba Chuva (totais Hoje/7/30 em destaque + série), Localização (mapa) e **Exportar série** | `GET /api/public/stations/{id}`, `/precipitation` |
@@ -161,19 +162,20 @@ isPublic); o resto vai para `root.server` + toast com o `traceId`. Fora de formu
 
 ## Cobertura temporal
 
-A API omite buckets sem leitura e devolve `readingsCount` por bucket, mas **não** devolve cobertura.
-O front (`lib/period.ts → buildSeriesTable`):
-- gera todos os buckets do período no fuso (`@date-fns/tz`) e marca os ausentes como `mm: null`;
-- estima `esperadas = duração do bucket (recortada ao período) ÷ sendIntervalS` da estação e
-  `cobertura = recebidas ÷ esperadas` (máx. 100%);
-- sem `sendIntervalS` (estação que nunca reportou `conf`) → cobertura `null` e o badge mostra "cobertura —" com explicação.
-- **área pública**: **não mostra nem menciona cobertura** (decisão de produto: é dado do produtor/admin; a API pública
-  também não expõe o intervalo de envio). `RainTotals showCoverage={false}`, `SeriesPanel mode="public"` (sem badge,
-  coluna nem texto de cobertura; gráfico e calendário já omitem quando `coverage` é `null`) e exportação pública sem
-  `leituras_esperadas`/`cobertura_pct`, com `situacao` só `COM_DADOS|SEM_DADOS`. A regra "sem dado ≠ chuva zero" continua valendo.
-Totais do overview (hoje/24 h/7/30 dias; o painel do produtor mostra só hoje/7/30, em destaque, com o badge de
-cobertura no lugar do aviso "acumulado parcial"): cobertura estimada por `useTotalsCoverage` com uma série
-HOUR (24 h) e uma DAY (30 dias). Faixas do badge: ≥95% boa, ≥70% parcial, abaixo disso baixa.
+A **API calcula** a cobertura (o front não estima mais nada nem usa `sendIntervalS` para isso): leituras esperadas
+pelo intervalo de envio vigente em cada trecho (histórico do `conf`), contando só até agora e enquanto a estação existia.
+- **Série** (`PrecipitationSeries`): `expectedReadings`/`coveragePct` por ponto e na série (razão das somas, já incluindo
+  os buckets sem leitura). `lib/period.ts → buildSeriesTable` gera todos os buckets do período no fuso (`@date-fns/tz`),
+  marca os ausentes como `mm: null` e copia a cobertura da API. Bucket ausente da resposta fica com cobertura `null`
+  (a API não informa as esperadas dele).
+- **Totais** (`PrecipitationTotals`, no `overview` e no `PublicStationDetail`): `todayCoveragePct`, `last24hCoveragePct`,
+  `last7dCoveragePct`, `last30dCoveragePct` (24 h/7/30 dias são janelas móveis). O painel do produtor e o detalhe mostram
+  hoje/7/30 em destaque, com o badge de cobertura no lugar do aviso "acumulado parcial".
+- **`null` em qualquer cobertura = "não dá para estimar"** (ex.: estação que nunca reportou `conf`), **nunca 0%**: o badge
+  mostra "cobertura —" com explicação, tabela/CSV ficam vazios e a situação é `COBERTURA_DESCONHECIDA`.
+- **Área pública**: mostra a cobertura igual à área logada (totais, série, gráfico, calendário e exportação). A API pública
+  entrega os percentuais e as esperadas, mas **nunca** o `sendIntervalS`.
+Faixas do badge: ≥95% boa, ≥70% parcial, abaixo disso baixa.
 No gráfico, bucket sem dado vira um traço cinza "Sem dados" na base — nunca uma barra de 0 mm.
 
 ## Calendário pluviométrico
@@ -204,8 +206,8 @@ Status do dispositivo não é exportado. Geração em `lib/export.ts`:
 
 - **Colunas** com nomes técnicos em pt-BR (`snake_case`, sem acento — quem exporta vai analisar em pandas/R/planilha):
   `estacao`, `inicio`, `chuva_mm`, `leituras_recebidas`, `leituras_esperadas`, `cobertura_pct`, `situacao`
-  (`COMPLETO|PARCIAL|SEM_DADOS|COBERTURA_DESCONHECIDA`). Na área pública não há colunas de cobertura:
-  `estacao`, `inicio`, `chuva_mm`, `leituras_recebidas`, `situacao` (`COM_DADOS|SEM_DADOS`). Bucket sem leitura → chuva vazia, nunca 0. Datas na hora local do fuso (horário de Brasília).
+  (`COMPLETO|PARCIAL|SEM_DADOS|COBERTURA_DESCONHECIDA`), iguais na área pública; esperadas e cobertura vêm da API
+  (vazias quando não estimáveis, nunca 0). Bucket sem leitura → chuva vazia, nunca 0. Datas na hora local do fuso (horário de Brasília).
 - **Leituras** (`raw`): `estacao`, `medido_em`, `recebido_em` (com segundos), `basculadas`, `chuva_mm`, `seq`,
   `pacotes_perdidos_antes` (lacunas de `seq`; reinício não conta). Ordenadas e sem duplicatas.
 - **Sem limites no front** (período, linhas ou nº de estações): o período é fatiado pelos limites da API por requisição
@@ -256,12 +258,9 @@ menta `#71e1ac` (apagado no fundo branco, ~1,6:1) e passou a ser o mesmo `#0d623
 
 TODOs para o backend (o front já tem pontos de encaixe ou paliativos marcados):
 
-- [ ] **Cobertura temporal nos agregados**: `expectedReadings`/`coveragePct` em `PrecipitationPoint`,
-      `coveragePct` em `PrecipitationSeries` e por janela em `PrecipitationTotals`. Hoje o front estima com
-      `sendIntervalS` e precisa de 2 requisições extras por estação para cobrir os totais.
 - [ ] **"Sem dados" nas 24 h públicas**: `last24hMm` vem 0 tanto para "não choveu" quanto para "não houve leitura"
       nas últimas 24 h; o front usa `lastReadingAt` para mostrar "Sem dados". Um `last24hReadingsCount` (ou `null`
-      sem leitura) resolveria. (Cobertura na área pública **não** é desejada.)
+      sem leitura) resolveria (o `monthMm` já segue essa regra).
 - [ ] **Exportação no servidor**: `GET /api/stations/{id}/export?dataset=series|readings&format=csv|xlsx&from&to&bucket`
       (streaming) e `GET /api/public/stations/{id}/export`. Alternativa mínima: aumentar o `size` máximo de `/readings`
       (100 → 5000) — com leitura por minuto, 93 dias = ~1340 requisições.

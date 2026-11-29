@@ -1,5 +1,5 @@
 import { Link } from "react-router"
-import { Clock, LocateFixed, MapPin, MapPinned, Navigation } from "lucide-react"
+import { CalendarDays, Clock, LocateFixed, MapPin, MapPinned, Navigation } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
@@ -18,12 +18,34 @@ import { cn } from "@/lib/utils"
 const LIMIT = 8
 /** Tempo em cada estação no avanço automático. */
 const AUTOPLAY_MS = 5000
+/** Até quanto tempo a última leitura com chuva ainda conta como "chovendo agora". */
+const RAINING_MAX_AGE_H = 0.5
 
 type Item = PublicStationSummary & { distanceKm?: number }
 
-/** Nuvem do card; com gotas caindo se houve chuva medida nas últimas 24 h. */
-function WeatherCloud({ rain, className }: { rain: boolean; className?: string }) {
-  const label = rain ? "Choveu nas últimas 24 h" : "Sem chuva registrada nas últimas 24 h"
+type Weather = "raining" | "rained" | "dry" | "unknown"
+
+/**
+ * Situação do card: "chovendo" = a última leitura teve chuva e tem até 30 min; "choveu" = chuva nas últimas
+ * 24 h, mas a última leitura não teve (ou já passou de 30 min); "unknown" = sem leitura nas últimas 24 h.
+ */
+function weatherOf(s: PublicStationSummary): Weather {
+  if (!hasDataWithin(s.lastReadingAt, 24)) return "unknown"
+  if ((s.lastReadingMm ?? 0) > 0 && hasDataWithin(s.lastReadingAt, RAINING_MAX_AGE_H)) return "raining"
+  return s.last24hMm > 0 ? "rained" : "dry"
+}
+
+const CLOUD_LABEL: Record<Weather, string> = {
+  raining: "Chovendo agora",
+  rained: "Choveu nas últimas 24 h",
+  dry: "Sem chuva registrada nas últimas 24 h",
+  unknown: "Sem leituras nas últimas 24 h",
+}
+
+/** Nuvem do card; gotas caindo só enquanto está chovendo (última leitura com chuva e recente). */
+function WeatherCloud({ weather, className }: { weather: Weather; className?: string }) {
+  const rain = weather === "raining"
+  const label = CLOUD_LABEL[weather]
   return (
     <svg viewBox="0 0 64 60" role="img" aria-label={label} className={cn("pluvio station-cloud h-auto", className)}>
       <title>{label}</title>
@@ -55,16 +77,26 @@ function fmtDistance(km: number): string {
   return `${km < 10 ? km.toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : Math.round(km).toLocaleString("pt-BR")} km`
 }
 
+const STATUS: Record<Weather, { label: string; cls: string } | null> = {
+  raining: { label: "Chovendo", cls: "border-transparent bg-chart-2/25 text-foreground" },
+  rained: { label: "Choveu", cls: "border-transparent bg-chart-2/15 text-foreground" },
+  dry: { label: "Sem chuva", cls: "" },
+  unknown: null,
+}
+
 function StationSlide({ station: s, rank }: { station: Item; rank: number }) {
-  const fresh = hasDataWithin(s.lastReadingAt, 24)
-  const rain = fresh && s.last24hMm > 0
-  const status = !fresh ? null : rain ? { label: "Choveu", cls: "border-transparent bg-chart-2/15 text-foreground" } : { label: "Sem chuva", cls: "" }
+  const weather = weatherOf(s)
+  const fresh = weather !== "unknown"
+  const wet = weather === "raining" || weather === "rained"
+  const status = STATUS[weather]
+  // null/ausente = nenhuma leitura no mês ("Sem dados"), nunca 0 mm.
+  const monthMm = s.monthMm ?? null
 
   return (
     <Link to={`/estacoes/${s.id}`} className="group block h-full rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
       <Card className="relative h-full gap-0 overflow-hidden py-0 shadow-card transition-[box-shadow,translate] group-hover:-translate-y-0.5 group-hover:shadow-md">
         {/* faixa superior: clima das últimas 24 h */}
-        <div className={cn("relative flex items-start justify-between gap-3 px-6 pt-6 pb-3 md:px-7 md:pt-7", rain ? "bg-linear-to-br from-chart-2/20 via-chart-2/5 to-transparent" : "bg-linear-to-br from-muted to-transparent")}>
+        <div className={cn("relative flex items-start justify-between gap-3 px-6 pt-6 pb-3 md:px-7 md:pt-7", wet ? "bg-linear-to-br from-chart-2/20 via-chart-2/5 to-transparent" : "bg-linear-to-br from-muted to-transparent")}>
           <div className="flex min-w-0 flex-col gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               {s.distanceKm != null ? (
@@ -81,21 +113,39 @@ function StationSlide({ station: s, rank }: { station: Item; rank: number }) {
             </div>
             <h3 className="line-clamp-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">{s.name}</h3>
           </div>
-          <WeatherCloud rain={rain} className="relative z-10 -mb-10 w-20 shrink-0 drop-shadow-sm sm:w-24 md:-mb-12 md:w-28" />
+          <WeatherCloud weather={weather} className="relative z-10 -mb-10 w-20 shrink-0 drop-shadow-sm sm:w-24 md:-mb-12 md:w-28" />
         </div>
 
         <CardContent className="flex flex-1 flex-col justify-center gap-1 px-6 pt-1 pb-3 md:px-7 md:pb-4">
-          <p className="flex items-center gap-1.5 text-sm text-muted-foreground md:text-base">
-            <Clock className="size-3.5" aria-hidden /> Chuva nas últimas 24 h
-          </p>
-          {fresh ? (
-            <p className="flex items-baseline gap-1.5">
-              <span className="text-6xl font-semibold tracking-tight tabular-nums md:text-7xl">{fmtMmValue(s.last24hMm)}</span>
-              <span className="text-xl font-medium text-muted-foreground md:text-2xl">mm</span>
-            </p>
-          ) : (
-            <p className="text-4xl font-semibold text-muted-foreground md:text-5xl">Sem dados</p>
-          )}
+          {/* 24 h à esquerda (destaque) e "Esse mês" à direita, menor; lado a lado também no celular */}
+          <div className="flex items-end gap-4 sm:gap-6">
+            <div className="flex shrink-0 flex-col gap-1">
+              <p className="flex items-center gap-1.5 text-sm text-muted-foreground md:text-base">
+                <Clock className="size-3.5" aria-hidden /> Últimas 24 h
+              </p>
+              {fresh ? (
+                <p className="flex items-baseline gap-1">
+                  <span className="text-5xl font-semibold tracking-tight tabular-nums sm:text-6xl md:text-7xl">{fmtMmValue(s.last24hMm)}</span>
+                  <span className="text-lg font-medium text-muted-foreground sm:text-xl md:text-2xl">mm</span>
+                </p>
+              ) : (
+                <p className="text-3xl font-semibold text-muted-foreground sm:text-4xl md:text-5xl">Sem dados</p>
+              )}
+            </div>
+            <div className="flex min-w-0 flex-col gap-1 border-l pb-1 pl-4 sm:pl-6">
+              <p className="flex items-center gap-1.5 text-sm text-muted-foreground md:text-base">
+                <CalendarDays className="size-3.5 shrink-0" aria-hidden /> Esse mês
+              </p>
+              {monthMm != null ? (
+                <p className="flex items-baseline gap-1">
+                  <span className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl md:text-4xl">{fmtMmValue(monthMm)}</span>
+                  <span className="text-sm font-medium text-muted-foreground sm:text-base md:text-lg">mm</span>
+                </p>
+              ) : (
+                <p className="text-lg font-semibold text-muted-foreground sm:text-xl md:text-2xl">Sem dados</p>
+              )}
+            </div>
+          </div>
           <p className="text-sm text-muted-foreground/80">
             {s.lastReadingAt ? `Última leitura ${fmtRelative(s.lastReadingAt)}` : "Ainda não enviou leituras"}
           </p>

@@ -26,7 +26,7 @@ info:
     Filtros de período usam `from`/`to` em ISO-8601 (ex.: `2026-11-10T00:00:00Z`).
   version: v1
 servers:
-- url: http://localhost:41991
+- url: http://localhost:37315
   description: Generated server url
 tags:
 - name: Autenticação
@@ -1508,7 +1508,11 @@ paths:
       summary: Série de chuva agregada
       description: "Chuva somada por hora, dia, semana ou mês (no fuso pedido). Sem\
         \ from, usa o período padrão da granularidade; sem to, até agora. Buckets\
-        \ sem leitura não aparecem."
+        \ sem leitura não aparecem em points. A cobertura temporal vem calculada (expectedReadings/coveragePct\
+        \ na série e em cada ponto): leituras esperadas pelo intervalo de envio vigente\
+        \ em cada trecho (histórico do conf), contando só até agora e enquanto a estaç\
+        ão existia; a da série inclui os buckets sem leitura. null = intervalo de\
+        \ envio desconhecido."
       operationId: precipitation
       parameters:
       - name: id
@@ -1600,7 +1604,7 @@ paths:
       - Telemetria
       summary: Resumo da estação
       description: "Última leitura, último status e chuva acumulada hoje, nas últimas\
-        \ 24 h, 7 e 30 dias."
+        \ 24 h, 7 e 30 dias (móveis), com a cobertura temporal de cada janela."
       operationId: overview
       parameters:
       - name: id
@@ -1741,9 +1745,19 @@ paths:
       tags:
       - Área pública
       summary: Listar estações públicas
-      description: "Todas as estações públicas (sem paginação, para o mapa), com ú\
-        ltima leitura e chuva das últimas 24 h."
+      description: "Todas as estações públicas (sem paginação, para o mapa e os cards\
+        \ da home), com a última leitura (momento e mm), a chuva das últimas 24 h\
+        \ e o acumulado do mês corrente (do dia 1 às 00:00 no fuso `timezone` até\
+        \ agora; null se não houve leitura no mês)."
       operationId: list_3
+      parameters:
+      - name: timezone
+        in: query
+        description: "Fuso IANA que define o início do mês em monthMm. Padrão: America/Sao_Paulo."
+        required: false
+        schema:
+          type: string
+        example: America/Sao_Paulo
       responses:
         "200":
           description: "Estações públicas, em ordem de nome."
@@ -1753,6 +1767,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/PublicStationSummary"
+        "400":
+          description: INVALID_PARAMETER (fuso inválido).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
         "500":
           description: INTERNAL_ERROR.
           content:
@@ -1765,7 +1785,8 @@ paths:
       tags:
       - Área pública
       summary: Detalhar estação pública
-      description: "Localização e chuva acumulada hoje, 24 h, 7 e 30 dias."
+      description: "Localização e chuva acumulada hoje, 24 h, 7 e 30 dias, com a cobertura\
+        \ temporal de cada janela."
       operationId: get_3
       parameters:
       - name: id
@@ -1814,8 +1835,11 @@ paths:
       tags:
       - Área pública
       summary: Série de chuva de estação pública
-      description: "Mesma agregação da área logada (hora, dia, semana ou mês). Buckets\
-        \ sem leitura não aparecem."
+      description: "Mesma agregação e mesma cobertura temporal da área logada (hora,\
+        \ dia, semana ou mês). A cobertura (expectedReadings/coveragePct, na série\
+        \ e em cada ponto) vem calculada pela API; o intervalo de envio não é exposto.\
+        \ Buckets sem leitura não aparecem em points, mas entram na cobertura da sé\
+        rie."
       operationId: precipitation_1
       parameters:
       - name: id
@@ -2791,7 +2815,7 @@ components:
       - tipsPerMinute
     PrecipitationPoint:
       type: object
-      description: "Um ponto da série: chuva acumulada no bucket."
+      description: "Um ponto da série: chuva acumulada no bucket e cobertura temporal."
       properties:
         bucketStart:
           type: string
@@ -2805,16 +2829,38 @@ components:
         readingsCount:
           type: integer
           format: int64
-          description: Leituras recebidas no bucket (ajuda a perceber falhas de envio).
+          description: Leituras recebidas no bucket (pacotes distintos por measuredAt).
           example: 1440
+        expectedReadings:
+          type:
+          - number
+          - "null"
+          format: double
+          description: "Leituras esperadas no bucket (número real, sem arredondar),\
+            \ pelo intervalo de envio vigente em cada trecho. Conta só a parte do\
+            \ bucket dentro de [from, to), até agora e enquanto a estação existia\
+            \ (o bucket em andamento conta só até agora). null = intervalo de envio\
+            \ desconhecido (estação nunca mandou conf)."
+          example: 1440.0
+        coveragePct:
+          type:
+          - number
+          - "null"
+          format: double
+          description: "Cobertura temporal do bucket (%, 0–100, sem arredondar): recebidas\
+            \ ÷ esperadas × 100, máx. 100. null = não dá para estimar (intervalo de\
+            \ envio desconhecido ou nenhuma leitura esperada); null nunca significa\
+            \ 0%."
+          example: 97.5
       required:
       - bucketStart
       - precipitationMm
       - readingsCount
     PrecipitationSeriesResponse:
       type: object
-      description: Série de chuva agregada. Buckets sem leitura não aparecem (sem
-        dado ≠ chuva zero).
+      description: "Série de chuva agregada, com cobertura temporal. Buckets sem leitura\
+        \ não aparecem em points (sem dado ≠ chuva zero), mas entram em expectedReadings/coveragePct\
+        \ da série."
       properties:
         stationId:
           type: string
@@ -2848,6 +2894,30 @@ components:
           type: number
           description: Chuva total no período (mm).
           example: 87.2
+        readingsCount:
+          type: integer
+          format: int64
+          description: Leituras recebidas no período (soma de readingsCount dos pontos).
+          example: 41280
+        expectedReadings:
+          type:
+          - number
+          - "null"
+          format: double
+          description: "Leituras esperadas no período inteiro [from, to), recortado\
+            \ a agora e à vida da estação, incluindo os buckets sem leitura (que nã\
+            o aparecem em points). Número real. null = intervalo de envio desconhecido."
+          example: 43200.0
+        coveragePct:
+          type:
+          - number
+          - "null"
+          format: double
+          description: "Cobertura temporal do período (%, 0–100, sem arredondar):\
+            \ readingsCount ÷ expectedReadings × 100, máx. 100. É a razão das somas,\
+            \ não a média das coberturas dos pontos. null = não dá para estimar (nunca\
+            \ significa 0%)."
+          example: 95.6
         points:
           type: array
           description: Pontos em ordem cronológica.
@@ -2857,13 +2927,16 @@ components:
       - bucket
       - from
       - points
+      - readingsCount
       - stationId
       - timezone
       - to
       - totalMm
     PrecipitationTotals:
       type: object
-      description: Chuva acumulada em janelas até agora (mm).
+      description: "Chuva acumulada em janelas até agora (mm) e a cobertura temporal\
+        \ de cada janela. Janelas: hoje = [meia-noite no fuso, agora); 24 h, 7 e 30\
+        \ dias são móveis = [agora − N, agora)."
       properties:
         todayMm:
           type: number
@@ -2875,12 +2948,48 @@ components:
           example: 5.6
         last7dMm:
           type: number
-          description: Últimos 7 dias.
+          description: "Últimos 7 dias (janela móvel: agora − 7 × 24 h)."
           example: 21.0
         last30dMm:
           type: number
-          description: Últimos 30 dias.
+          description: "Últimos 30 dias (janela móvel: agora − 30 × 24 h)."
           example: 87.2
+        todayCoveragePct:
+          type:
+          - number
+          - "null"
+          format: double
+          description: "Cobertura temporal (%, 0–100, sem arredondar; recebidas ÷\
+            \ esperadas, máx. 100; null = intervalo de envio desconhecido ou janela\
+            \ vazia, nunca 0%) de hoje (mesma janela de todayMm)."
+          example: 98.2
+        last24hCoveragePct:
+          type:
+          - number
+          - "null"
+          format: double
+          description: "Cobertura temporal (%, 0–100, sem arredondar; recebidas ÷\
+            \ esperadas, máx. 100; null = intervalo de envio desconhecido ou janela\
+            \ vazia, nunca 0%) das últimas 24 h."
+          example: 97.9
+        last7dCoveragePct:
+          type:
+          - number
+          - "null"
+          format: double
+          description: "Cobertura temporal (%, 0–100, sem arredondar; recebidas ÷\
+            \ esperadas, máx. 100; null = intervalo de envio desconhecido ou janela\
+            \ vazia, nunca 0%) dos últimos 7 dias."
+          example: 95.0
+        last30dCoveragePct:
+          type:
+          - number
+          - "null"
+          format: double
+          description: "Cobertura temporal (%, 0–100, sem arredondar; recebidas ÷\
+            \ esperadas, máx. 100; null = intervalo de envio desconhecido ou janela\
+            \ vazia, nunca 0%) dos últimos 30 dias."
+          example: 91.3
       required:
       - last24hMm
       - last30dMm
@@ -2994,7 +3103,8 @@ components:
       - totalPages
     PublicStationSummary:
       type: object
-      description: Estação pública (para o mapa). Sem dados do dono e sem chip ID.
+      description: "Estação pública (para o mapa e os cards da home). Sem dados do\
+        \ dono, chip ID, gateway nem intervalo de envio."
       properties:
         id:
           type: string
@@ -3018,12 +3128,29 @@ components:
         lastReadingAt:
           type: string
           format: date-time
-          description: Última leitura recebida (null se nunca enviou).
+          description: "Momento da leitura mais recente (measuredAt, ignorando leituras\
+            \ com horário no futuro); null se nunca enviou."
           example: 2026-11-10T12:00:00Z
         last24hMm:
           type: number
           description: Chuva nas últimas 24 h (mm).
           example: 5.6
+        lastReadingMm:
+          type:
+          - number
+          - "null"
+          description: "Chuva registrada na leitura mais recente (a mesma de lastReadingAt),\
+            \ em mm. 0 = a última leitura não registrou chuva; null = a estação nunca\
+            \ enviou leitura."
+          example: 0.2
+        monthMm:
+          type:
+          - number
+          - "null"
+          description: "Chuva acumulada no mês corrente (mm): do dia 1 às 00:00 no\
+            \ fuso pedido até agora. null = nenhuma leitura no mês (sem dado ≠ chuva\
+            \ zero)."
+          example: 87.2
       required:
       - id
       - last24hMm

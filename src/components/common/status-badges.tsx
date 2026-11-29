@@ -28,7 +28,7 @@ export function FreshnessBadge({ at, sendIntervalS, showAge = false }: { at: str
 export function CoverageBadge({ value, className }: { value: number | null | undefined; className?: string }) {
   if (value == null)
     return (
-      <Badge variant="outline" className={cn("text-muted-foreground", className)} title="Intervalo de envio da estação desconhecido — não é possível estimar a cobertura.">
+      <Badge variant="outline" className={cn("text-muted-foreground", className)} title="Não dá para estimar a cobertura (intervalo de envio da estação desconhecido).">
         —
       </Badge>
     )

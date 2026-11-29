@@ -11,15 +11,25 @@ const series: PrecipitationSeries = {
   from: "2026-11-01T03:00:00Z",
   to: "2026-11-04T03:00:00Z",
   totalMm: 12.4,
+  readingsCount: 2160,
+  expectedReadings: 4320,
+  coveragePct: 50,
   points: [
-    { bucketStart: "2026-11-01T03:00:00Z", precipitationMm: 0, readingsCount: 1440 },
-    { bucketStart: "2026-11-03T03:00:00Z", precipitationMm: 12.4, readingsCount: 720 },
+    { bucketStart: "2026-11-01T03:00:00Z", precipitationMm: 0, readingsCount: 1440, expectedReadings: 1440, coveragePct: 100 },
+    { bucketStart: "2026-11-03T03:00:00Z", precipitationMm: 12.4, readingsCount: 720, expectedReadings: 1440, coveragePct: 50 },
   ],
+}
+
+const unknownCoverage: PrecipitationSeries = {
+  ...series,
+  expectedReadings: null,
+  coveragePct: null,
+  points: series.points.map((p) => ({ ...p, expectedReadings: null, coveragePct: null })),
 }
 
 describe("buildSeriesTable", () => {
   it("preenche buckets ausentes como sem dados (null), nunca 0 mm", () => {
-    const t = buildSeriesTable(series, 60)
+    const t = buildSeriesTable(series)
     expect(t.rows).toHaveLength(3)
     expect(t.rows[1]!.mm).toBeNull()
     expect(t.rows[1]!.readings).toBe(0)
@@ -27,17 +37,19 @@ describe("buildSeriesTable", () => {
     expect(t.bucketsWithData).toBe(2)
   })
 
-  it("estima a cobertura pelo intervalo de envio", () => {
-    const t = buildSeriesTable(series, 60)
-    expect(t.rows[0]!.coverage).toBe(100)
-    expect(t.rows[1]!.coverage).toBe(0)
-    expect(t.rows[2]!.coverage).toBe(50)
-    expect(t.coverage).toBeCloseTo(50)
+  it("usa a cobertura da API; bucket ausente fica não estimável (null), nunca 0%", () => {
+    const t = buildSeriesTable(series)
+    expect(t.rows.map((r) => r.coverage)).toEqual([100, null, 50])
+    expect(t.rows[1]!.expected).toBeNull()
+    expect(t.coverage).toBe(50)
+    expect(t.expected).toBe(4320)
+    expect(t.readings).toBe(2160)
   })
 
-  it("sem intervalo de envio a cobertura é desconhecida (null)", () => {
-    const t = buildSeriesTable(series, null)
+  it("cobertura null da API continua null (não estimável)", () => {
+    const t = buildSeriesTable(unknownCoverage)
     expect(t.coverage).toBeNull()
+    expect(t.expected).toBeNull()
     expect(t.rows.every((r) => r.coverage === null)).toBe(true)
   })
 })
@@ -90,7 +102,7 @@ describe("buildCsv", () => {
 })
 
 describe("seriesSheet", () => {
-  const st = { id: "s1", name: "Sede", sendIntervalS: 60 }
+  const st = { id: "s1", name: "Sede" }
   const range = { from: new Date(series.from), to: new Date(series.to) }
   it("colunas técnicas em pt-BR (snake_case, sem acento); sem dado fica vazio", () => {
     const sh = seriesSheet({ stations: [st], bucket: "DAY", range, format: "csv" }, st, [series], "America/Sao_Paulo")
@@ -107,12 +119,15 @@ describe("seriesSheet", () => {
     expect(sh.rows.map((r) => r[6])).toEqual(["COMPLETO", "SEM_DADOS", "PARCIAL"])
     expect(sh.rows[1]![2]).toBeNull()
   })
-  it("área pública: sem colunas de cobertura, situação só COM_DADOS|SEM_DADOS", () => {
+  it("área pública: mesmas colunas, com a cobertura vinda da API", () => {
     const sh = seriesSheet({ stations: [st], bucket: "DAY", range, format: "csv", publicMode: true }, st, [series], "America/Sao_Paulo")
-    expect(sh.columns.map((c) => c.header)).toEqual(["estacao", "inicio", "chuva_mm", "leituras_recebidas", "situacao"])
-    expect(sh.columns.some((c) => /cobertura/i.test(c.description ?? ""))).toBe(false)
-    expect(sh.rows.map((r) => r[4])).toEqual(["COM_DADOS", "SEM_DADOS", "COM_DADOS"])
-    expect(sh.rows[1]![2]).toBeNull()
+    expect(sh.columns.map((c) => c.header)).toContain("cobertura_pct")
+    expect(sh.rows.map((r) => r[5])).toEqual([100, null, 50])
+  })
+  it("cobertura desconhecida: colunas vazias (não 0) e situação COBERTURA_DESCONHECIDA", () => {
+    const sh = seriesSheet({ stations: [st], bucket: "DAY", range, format: "csv" }, st, [unknownCoverage], "America/Sao_Paulo")
+    expect(sh.rows.map((r) => r[6])).toEqual(["COBERTURA_DESCONHECIDA", "SEM_DADOS", "COBERTURA_DESCONHECIDA"])
+    expect(sh.rows.every((r) => r[4] === null && r[5] === null)).toBe(true)
   })
 })
 

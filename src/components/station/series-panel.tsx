@@ -22,13 +22,11 @@ import { RainCalendar } from "./rain-calendar"
 export function SeriesPanel({
   stationId,
   mode,
-  sendIntervalS,
   initial = "30",
   chartClassName,
 }: {
   stationId: string
   mode: "private" | "public"
-  sendIntervalS?: number | null
   initial?: "1" | "7" | "30" | "90" | "365"
   /** Altura do gráfico (padrão `h-72`); o painel usa um gráfico maior. */
   chartClassName?: string
@@ -48,7 +46,7 @@ export function SeriesPanel({
   )
   // Com keepPrevious, a resposta anterior pode ser de outra granularidade (troca de aba): espera a certa.
   const data = q.data?.bucket === bucket ? q.data : undefined
-  const table = useMemo(() => (data ? buildSeriesTable(data, mode === "public" ? null : sendIntervalS) : null), [data, mode, sendIntervalS])
+  const table = useMemo(() => (data ? buildSeriesTable(data) : null), [data])
 
   return (
     <Card>
@@ -58,11 +56,9 @@ export function SeriesPanel({
           {table ? (
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="text-lg font-semibold text-foreground tabular-nums">{fmtMm(table.bucketsWithData ? table.totalMm : null)}</span>
-              {mode === "private" && (
-                <span className="flex items-center gap-1">
-                  cobertura <CoverageBadge value={table.coverage} />
-                </span>
-              )}
+              <span className="flex items-center gap-1">
+                cobertura <CoverageBadge value={table.coverage} />
+              </span>
               <span>
                 {table.rows.length - table.bucketsWithData} de {table.rows.length} intervalos sem dados
               </span>
@@ -114,7 +110,7 @@ export function SeriesPanel({
           <Info />
           <AlertDescription>
             Intervalos sem leitura aparecem como “Sem dados” (traço cinza no gráfico, célula hachurada no calendário): ausência de pacote nunca é tratada como chuva zero.
-            {mode === "private" && " Cobertura = leituras recebidas ÷ esperadas pelo intervalo de envio reportado."}
+             Cobertura = leituras recebidas ÷ esperadas pelo intervalo de envio da estação (calculada pela API; “—” quando não dá para estimar).
           </AlertDescription>
         </Alert>
         {showTable && table && (
@@ -125,7 +121,7 @@ export function SeriesPanel({
                   <TableHead>Início</TableHead>
                   <TableHead className="text-right">Chuva</TableHead>
                   <TableHead className="text-right">Leituras</TableHead>
-                  {mode === "private" && <TableHead className="text-right">Cobertura</TableHead>}
+                  <TableHead className="text-right">Cobertura</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -134,7 +130,7 @@ export function SeriesPanel({
                     <TableCell>{bucketLabel(r.start, bucket, undefined, true)}</TableCell>
                     <TableCell className="text-right tabular-nums">{fmtMm(r.mm)}</TableCell>
                     <TableCell className="text-right tabular-nums">{r.readings}</TableCell>
-                    {mode === "private" && <TableCell className="text-right tabular-nums">{fmtPct(r.coverage)}</TableCell>}
+                    <TableCell className="text-right tabular-nums">{fmtPct(r.coverage)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
