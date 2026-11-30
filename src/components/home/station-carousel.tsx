@@ -1,5 +1,6 @@
 import { Link } from "react-router"
-import { CalendarDays, Clock, LocateFixed, MapPin, MapPinned, Navigation } from "lucide-react"
+import { CalendarDays, CalendarRange, Clock, LocateFixed, MapPin, MapPinned, Navigation } from "lucide-react"
+import type { LucideIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
@@ -46,8 +47,9 @@ const CLOUD_LABEL: Record<Weather, string> = {
 function WeatherCloud({ weather, className }: { weather: Weather; className?: string }) {
   const rain = weather === "raining"
   const label = CLOUD_LABEL[weather]
+  // viewBox começa em y=7 (topo do círculo maior): o topo visível da nuvem coincide com o topo do SVG, alinhado ao badge.
   return (
-    <svg viewBox="0 0 64 60" role="img" aria-label={label} className={cn("pluvio station-cloud h-auto", className)}>
+    <svg viewBox="0 7 64 53" role="img" aria-label={label} className={cn("pluvio station-cloud h-auto", className)}>
       <title>{label}</title>
       {rain && (
         <g stroke="var(--chart-2)" strokeWidth="2.5" strokeLinecap="round">
@@ -84,12 +86,32 @@ const STATUS: Record<Weather, { label: string; cls: string } | null> = {
   unknown: null,
 }
 
+/** Acumulado secundário do card (semana/mês): menor que o de 24 h; null = "Sem dados", nunca 0 mm. */
+function PeriodTotal({ icon: Icon, label, mm }: { icon: LucideIcon; label: string; mm: number | null }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <p className="flex items-center gap-1 text-xs leading-none text-muted-foreground sm:text-sm sm:leading-none">
+        <Icon className="size-3 shrink-0" aria-hidden /> {label}
+      </p>
+      {mm != null ? (
+        <p className="flex items-baseline gap-0.5">
+          <span className="text-base leading-none font-semibold tracking-tight tabular-nums sm:text-xl sm:leading-none md:text-2xl md:leading-none">{fmtMmValue(mm)}</span>
+          <span className="text-xs leading-none font-medium text-muted-foreground">mm</span>
+        </p>
+      ) : (
+        <p className="text-sm leading-none font-semibold text-muted-foreground sm:text-base sm:leading-none md:text-lg md:leading-none">Sem dados</p>
+      )}
+    </div>
+  )
+}
+
 function StationSlide({ station: s, rank }: { station: Item; rank: number }) {
   const weather = weatherOf(s)
   const fresh = weather !== "unknown"
   const wet = weather === "raining" || weather === "rained"
   const status = STATUS[weather]
-  // null/ausente = nenhuma leitura no mês ("Sem dados"), nunca 0 mm.
+  // null/ausente = nenhuma leitura no período ("Sem dados"), nunca 0 mm.
+  const weekMm = s.weekMm ?? null
   const monthMm = s.monthMm ?? null
 
   return (
@@ -113,13 +135,14 @@ function StationSlide({ station: s, rank }: { station: Item; rank: number }) {
             </div>
             <h3 className="line-clamp-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">{s.name}</h3>
           </div>
-          <WeatherCloud weather={weather} className="relative z-10 -mb-10 w-20 shrink-0 drop-shadow-sm sm:w-24 md:-mb-12 md:w-28" />
+          <WeatherCloud weather={weather} className="relative z-10 -mb-4 w-20 shrink-0 drop-shadow-sm sm:-mb-6 sm:w-24 md:-mb-8 md:w-28" />
         </div>
 
         <CardContent className="flex flex-1 flex-col justify-center gap-1 px-6 pt-1 pb-3 md:px-7 md:pb-4">
-          {/* 24 h à esquerda (destaque) e "Esse mês" à direita, menor; lado a lado também no celular */}
-          <div className="flex items-end gap-4 sm:gap-6">
-            <div className="flex shrink-0 flex-col gap-1">
+          {/* Esquerda: 24 h (destaque) e, abaixo, a última leitura. Direita: semana e mês empilhados, menores,
+              com o valor do mês alinhado à linha da última leitura. Lado a lado também no celular. */}
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 sm:gap-x-6">
+            <div className="flex flex-col gap-1">
               <p className="flex items-center gap-1.5 text-sm text-muted-foreground md:text-base">
                 <Clock className="size-3.5" aria-hidden /> Últimas 24 h
               </p>
@@ -132,23 +155,15 @@ function StationSlide({ station: s, rank }: { station: Item; rank: number }) {
                 <p className="text-3xl font-semibold text-muted-foreground sm:text-4xl md:text-5xl">Sem dados</p>
               )}
             </div>
-            <div className="flex min-w-0 flex-col gap-1 border-l pb-1 pl-4 sm:pl-6">
-              <p className="flex items-center gap-1.5 text-sm text-muted-foreground md:text-base">
-                <CalendarDays className="size-3.5 shrink-0" aria-hidden /> Esse mês
-              </p>
-              {monthMm != null ? (
-                <p className="flex items-baseline gap-1">
-                  <span className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl md:text-4xl">{fmtMmValue(monthMm)}</span>
-                  <span className="text-sm font-medium text-muted-foreground sm:text-base md:text-lg">mm</span>
-                </p>
-              ) : (
-                <p className="text-lg font-semibold text-muted-foreground sm:text-xl md:text-2xl">Sem dados</p>
-              )}
+            <div className="row-span-2 flex min-w-0 flex-col justify-end gap-1.5 self-end border-l pb-1 pl-4 sm:pl-6">
+              <PeriodTotal icon={CalendarRange} label="Essa semana" mm={weekMm} />
+              <PeriodTotal icon={CalendarDays} label="Esse mês" mm={monthMm} />
             </div>
+            {/* No celular não alarga a coluna (quebra na largura das 24 h); a partir de sm, uma linha só. */}
+            <p className="w-0 min-w-full text-sm text-muted-foreground/80 sm:w-auto sm:min-w-0 sm:whitespace-nowrap">
+              {s.lastReadingAt ? `Última leitura ${fmtRelative(s.lastReadingAt)}` : "Ainda não enviou leituras"}
+            </p>
           </div>
-          <p className="text-sm text-muted-foreground/80">
-            {s.lastReadingAt ? `Última leitura ${fmtRelative(s.lastReadingAt)}` : "Ainda não enviou leituras"}
-          </p>
         </CardContent>
       </Card>
     </Link>

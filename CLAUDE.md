@@ -87,7 +87,7 @@ src/
                             usuário, troca de senha)
     home/                   rain-gauge-animation (SVG + keyframes `.pluvio-*` no index.css, respeita reduced-motion; usada
                             na seção "Como funciona"), station-carousel (carrossel do hero, shadcn `carousel`/embla;
-                            card com Chovendo/Choveu/Sem chuva, 24 h e acumulado do mês)
+                            card com Chovendo/Choveu/Sem chuva, 24 h e acumulados da semana e do mês)
     station/                precipitation-chart, series-panel, period-controls, date-range-picker,
                             rain-totals (cobertura de `PrecipitationTotals`; `featured`/`windows` no painel), rain-calendar, device-summary, telemetry-tables,
                             station-map, export-form,
@@ -104,7 +104,7 @@ src/
 
 | Rota | Acesso | Conteúdo | Endpoints |
 | --- | --- | --- | --- |
-| `/` | público | hero com carrossel de estações ao lado (desktop) / abaixo (celular): mais próximas (geolocalização pedida ao abrir; sem permissão → atualizadas recentemente); cada card mostra **Chovendo** (com animação: `lastReadingMm > 0` e `lastReadingAt` de até 30 min), **Choveu** (`last24hMm > 0`, sem animação) ou **Sem chuva**, a chuva de 24 h e o acumulado do mês (`monthMm`; `null` = "Sem dados", nunca 0 mm); mapa; seção `#como-funciona` (pluviômetro animado + passos + privacidade) — o link "Sobre" do cabeçalho é essa âncora | `GET /api/public/stations` |
+| `/` | público | hero com carrossel de estações ao lado (desktop) / abaixo (celular): mais próximas (geolocalização pedida ao abrir; sem permissão → atualizadas recentemente); cada card mostra **Chovendo** (com animação: `lastReadingMm > 0` e `lastReadingAt` de até 30 min), **Choveu** (`last24hMm > 0`, sem animação) ou **Sem chuva**, a chuva de 24 h e, à direita e menores, os acumulados "Essa semana" (`weekMm`, desde segunda) e "Esse mês" (`monthMm`) empilhados (`null` = "Sem dados", nunca 0 mm); mapa; seção `#como-funciona` (pluviômetro animado + passos + privacidade) — o link "Sobre" do cabeçalho é essa âncora | `GET /api/public/stations` |
 | `/mapa` | público | lista filtrável + mapa | idem |
 | `/estacoes` | público | tabela de estações públicas | idem |
 | `/estacoes/:id?tab=chuva\|localizacao\|exportar` | público | mesmo padrão do `StationTabs`: aba Chuva (totais Hoje/7/30 em destaque + série), Localização (mapa) e **Exportar série** | `GET /api/public/stations/{id}`, `/precipitation` |
@@ -260,7 +260,7 @@ TODOs para o backend (o front já tem pontos de encaixe ou paliativos marcados):
 
 - [ ] **"Sem dados" nas 24 h públicas**: `last24hMm` vem 0 tanto para "não choveu" quanto para "não houve leitura"
       nas últimas 24 h; o front usa `lastReadingAt` para mostrar "Sem dados". Um `last24hReadingsCount` (ou `null`
-      sem leitura) resolveria (o `monthMm` já segue essa regra).
+      sem leitura) resolveria (`weekMm`/`monthMm` já seguem essa regra).
 - [ ] **Exportação no servidor**: `GET /api/stations/{id}/export?dataset=series|readings&format=csv|xlsx&from&to&bucket`
       (streaming) e `GET /api/public/stations/{id}/export`. Alternativa mínima: aumentar o `size` máximo de `/readings`
       (100 → 5000) — com leitura por minuto, 93 dias = ~1340 requisições.

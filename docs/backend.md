@@ -114,8 +114,9 @@ Pluviômetro ──ESP-NOW──▶ Gateway (Wi-Fi do produtor)
 ## Área pública (`/api/public/stations`)
 
 - Sem login e sem sessão. `GET /` lista todas as estações públicas, sem paginação (mapa e cards da home), com
-  `lastReadingAt`/`lastReadingMm` (mm da última leitura; `null` se nunca enviou), `last24hMm` e `monthMm` (mês
-  corrente no fuso do parâmetro `timezone`; `null` se não houve leitura no mês).
+  `lastReadingAt`/`lastReadingMm` (mm da última leitura; `null` se nunca enviou), `last24hMm`, `weekMm` (semana
+  corrente, desde segunda) e `monthMm` (mês corrente), no fuso do parâmetro `timezone`; cada acumulado é `null` se
+  não houve leitura no período.
   `GET /{id}` traz os totais e `GET /{id}/precipitation` traz a série.
 - Só estações com `isPublic` e não excluídas; o resto dá 404. Os DTOs públicos **nunca** trazem dono, chip ID,
   descrição, gateway ou intervalo de envio. A cobertura chega pronta (mesmos campos da área logada).

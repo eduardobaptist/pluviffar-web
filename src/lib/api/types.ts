@@ -183,6 +183,8 @@ export interface PublicStationSummary {
   last24hMm: number
   /** mm da leitura mais recente; 0 = sem chuva nela; null = nunca enviou. */
   lastReadingMm?: number | null
+  /** Acumulado da semana corrente (segunda 00:00 no fuso → agora); null = nenhuma leitura na semana (≠ 0 mm). */
+  weekMm?: number | null
   /** Acumulado do mês corrente (dia 1 00:00 no fuso → agora); null = nenhuma leitura no mês (≠ 0 mm). */
   monthMm?: number | null
 }

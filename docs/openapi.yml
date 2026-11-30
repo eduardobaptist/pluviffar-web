@@ -26,7 +26,7 @@ info:
     Filtros de período usam `from`/`to` em ISO-8601 (ex.: `2026-11-10T00:00:00Z`).
   version: v1
 servers:
-- url: http://localhost:37315
+- url: http://localhost:36955
   description: Generated server url
 tags:
 - name: Autenticação
@@ -1747,13 +1747,15 @@ paths:
       summary: Listar estações públicas
       description: "Todas as estações públicas (sem paginação, para o mapa e os cards\
         \ da home), com a última leitura (momento e mm), a chuva das últimas 24 h\
-        \ e o acumulado do mês corrente (do dia 1 às 00:00 no fuso `timezone` até\
-        \ agora; null se não houve leitura no mês)."
+        \ e os acumulados da semana corrente (de segunda às 00:00 até agora) e do\
+        \ mês corrente (do dia 1 às 00:00 até agora), no fuso `timezone`; cada acumulado\
+        \ é null se não houve leitura no período."
       operationId: list_3
       parameters:
       - name: timezone
         in: query
-        description: "Fuso IANA que define o início do mês em monthMm. Padrão: America/Sao_Paulo."
+        description: "Fuso IANA que define o início da semana (weekMm) e do mês (monthMm).\
+          \ Padrão: America/Sao_Paulo."
         required: false
         schema:
           type: string
@@ -3143,6 +3145,14 @@ components:
             \ em mm. 0 = a última leitura não registrou chuva; null = a estação nunca\
             \ enviou leitura."
           example: 0.2
+        weekMm:
+          type:
+          - number
+          - "null"
+          description: "Chuva acumulada na semana corrente (mm): de segunda-feira\
+            \ às 00:00 no fuso pedido até agora (semanas começam na segunda, como\
+            \ nas séries). null = nenhuma leitura na semana (sem dado ≠ chuva zero)."
+          example: 21.0
         monthMm:
           type:
           - number
