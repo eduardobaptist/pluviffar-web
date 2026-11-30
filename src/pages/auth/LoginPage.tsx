@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form"
 import { z } from "zod"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { FieldDescription, FieldGroup } from "@/components/ui/field"
+import { FieldGroup } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { applyApiErrors } from "@/components/form/api-errors"
@@ -70,9 +70,6 @@ export function LoginPage() {
                 {form.formState.isSubmitting ? <Spinner data-icon="inline-start" /> : <LogIn data-icon="inline-start" />}
                 Entrar
               </Button>
-              <FieldDescription className="text-center">
-                Esqueceu a senha? Fale com o administrador.
-              </FieldDescription>
             </FieldGroup>
           </form>
         </CardContent>
