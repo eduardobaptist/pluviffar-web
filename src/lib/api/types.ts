@@ -171,12 +171,12 @@ export interface PrecipitationTotals {
   lastHourMm?: number | null
   /** Cobertura da última hora (%); null = não dá para estimar (nunca 0%). */
   lastHourCoveragePct?: number | null
-  /** Intensidade da última hora (INMET); null = sem leitura na última hora. */
+  /** Intensidade da última hora (WMO); null = sem leitura na última hora. */
   lastHourIntensity?: RainIntensity | null
 }
 
-/** Intensidade da chuva na última hora (mm/h), classificação do INMET, calculada pela API. */
-export type RainIntensity = "SEM_CHUVA" | "FRACA" | "MODERADA" | "FORTE" | "VIOLENTA"
+/** Intensidade da chuva na última hora (mm/h), classificação da WMO, calculada pela API. */
+export type RainIntensity = "SEM_CHUVA" | "FRACA" | "MODERADA" | "FORTE" | "INTENSA"
 
 export interface StationOverview {
   stationId: string
@@ -204,7 +204,7 @@ export interface PublicStationSummary {
   rainingNow?: boolean | null
   /** Chuva na última hora (mm = mm/h); null = nenhuma leitura na janela (≠ 0 mm). */
   lastHourMm?: number | null
-  /** Intensidade da última hora (INMET); null = sem leitura na última hora. */
+  /** Intensidade da última hora (WMO); null = sem leitura na última hora. */
   lastHourIntensity?: RainIntensity | null
 }
 

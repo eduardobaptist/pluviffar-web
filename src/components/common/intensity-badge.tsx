@@ -5,7 +5,7 @@ import { INTENSITY_CLASS, INTENSITY_LABEL, INTENSITY_RANGE, isRainIntensity } fr
 import { cn } from "@/lib/utils"
 
 /**
- * Intensidade da chuva na última hora (INMET, calculada pela API), com a taxa em mm/h.
+ * Intensidade da chuva na última hora (WMO, calculada pela API), com a taxa em mm/h.
  * Por padrão só aparece quando choveu na última hora (`SEM_CHUVA` e `null` não renderizam nada). Com `always`,
  * aparece sempre: "Sem chuva · 0,0 mm/h" neutro e, sem leitura (`null`), "Sem dados" — nunca 0 mm/h.
  */
@@ -31,7 +31,7 @@ export function IntensityBadge({
   }
   const level = intensity!
   return (
-    <Badge variant="outline" className={cn(INTENSITY_CLASS[level], className)} title={`Intensidade na última hora (INMET): ${INTENSITY_RANGE[level]}`}>
+    <Badge variant="outline" className={cn(INTENSITY_CLASS[level], className)} title={`Intensidade na última hora (WMO): ${INTENSITY_RANGE[level]}`}>
       {INTENSITY_LABEL[level]}
       {mm != null && <span className="font-normal tabular-nums opacity-90">· {fmtMmValue(mm)} mm/h</span>}
     </Badge>

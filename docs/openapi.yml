@@ -26,7 +26,7 @@ info:
     Filtros de período usam `from`/`to` em ISO-8601 (ex.: `2026-11-10T00:00:00Z`).
   version: v1
 servers:
-- url: http://localhost:33999
+- url: http://localhost:41317
   description: Generated server url
 tags:
 - name: Autenticação
@@ -3122,22 +3122,22 @@ components:
           anyOf:
           - $ref: "#/components/schemas/RainIntensity"
           - type: "null"
-          description: "Intensidade da chuva na última hora pela classificação do\
-            \ INMET (ver RainIntensity), a partir de lastHourMm. null = lastHourMm\
-            \ null (nenhuma leitura na última hora)."
+          description: "Intensidade da chuva na última hora pela classificação da\
+            \ WMO (ver RainIntensity), a partir de lastHourMm. null = lastHourMm null\
+            \ (nenhuma leitura na última hora)."
           example: MODERADA
     RainIntensity:
       type: string
       description: "Intensidade da chuva na última hora (mm/h), conforme a classificaç\
-        ão do INMET (Instituto Nacional de Meteorologia): SEM_CHUVA = 0 mm/h; FRACA\
-        \ = mais de 0 e menos de 2,5 mm/h; MODERADA = de 2,5 a menos de 10 mm/h; FORTE\
-        \ = de 10 a menos de 50 mm/h; VIOLENTA = 50 mm/h ou mais."
+        ão da WMO (Organização Meteorológica Mundial): SEM_CHUVA = 0 mm/h; FRACA =\
+        \ mais de 0 e menos de 2,5 mm/h; MODERADA = de 2,5 a menos de 10 mm/h; FORTE\
+        \ = de 10 a menos de 50 mm/h; INTENSA = 50 mm/h ou mais."
       enum:
       - SEM_CHUVA
       - FRACA
       - MODERADA
       - FORTE
-      - VIOLENTA
+      - INTENSA
     StationOverviewResponse:
       type: object
       description: "Resumo da estação para o painel: última leitura, último status\
@@ -3329,9 +3329,9 @@ components:
           anyOf:
           - $ref: "#/components/schemas/RainIntensity"
           - type: "null"
-          description: "Intensidade da chuva na última hora pela classificação do\
-            \ INMET (ver RainIntensity), a partir de lastHourMm. null = lastHourMm\
-            \ null (nenhuma leitura na última hora)."
+          description: "Intensidade da chuva na última hora pela classificação da\
+            \ WMO (ver RainIntensity), a partir de lastHourMm. null = lastHourMm null\
+            \ (nenhuma leitura na última hora)."
           example: MODERADA
       required:
       - id

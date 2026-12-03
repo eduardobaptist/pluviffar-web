@@ -72,7 +72,7 @@ src/
     schemas.ts              schemas Zod dos formulários (limites do openapi)
     period.ts               períodos, buckets, completar lacunas (cobertura vem da API), fatiar períodos
     rain-calendar.ts        escala de cores do calendário (faixas fixas de mm/dia) e agrupamento por mês
-    rain-intensity.ts       rótulos/cores da intensidade INMET (`RainIntensity`, classificada pela API)
+    rain-intensity.ts       rótulos/cores da intensidade WMO (`RainIntensity`, classificada pela API)
     export.ts               exportação CSV/XLSX (agregados de chuva ou cada leitura; coleta + geração do arquivo)
     format.ts               formatação pt-BR (mm, datas no fuso, idade, uptime, atualidade)
     geo.ts                  distância haversine e estações mais próximas
@@ -83,7 +83,7 @@ src/
     routing/                guards (RequireAuth, RequireAdmin, RedirectIfAuthed), NotFound, ErrorBoundary
     layout/                 logo, theme-toggle, app-sidebar, auth-layout
     common/                 page-header, query-error, data-pagination, confirm-action,
-                            status-badges (atualidade/cobertura), intensity-badge (intensidade INMET), search-input, owner-select
+                            status-badges (atualidade/cobertura), intensity-badge (intensidade WMO), search-input, owner-select
     form/                   form-field, api-errors, form-root-error, *-form (estação, gateway,
                             usuário, troca de senha)
     home/                   rain-gauge-animation (SVG + keyframes `.pluvio-*` no index.css, respeita reduced-motion; usada
@@ -106,7 +106,7 @@ src/
 | Rota | Acesso | Conteúdo | Endpoints |
 | --- | --- | --- | --- |
 | `/` | público | hero com carrossel de estações ao lado (desktop) / abaixo (celular): mais próximas (geolocalização pedida ao abrir; sem permissão → atualizadas recentemente); cada card mostra o badge de **intensidade da última hora** (`lastHourIntensity` + `lastHourMm` em mm/h; `SEM_CHUVA` ou `null` = nenhum badge), a nuvem com gotas quando `rainingNow` (chuva nos últimos 15 min, decidido pela API; quantidade, espessura,
-inclinação e velocidade das gotas pela intensidade, nuvem escura em FORTE/VIOLENTA e raio piscando por cima da chuva em VIOLENTA), a chuva de 24 h e, à direita e menores, os acumulados "Essa semana" (`weekMm`, desde segunda) e "Esse mês" (`monthMm`) empilhados (`null` = "Sem dados", nunca 0 mm); mapa; seção `#como-funciona` (pluviômetro animado + passos + privacidade) — o link "Sobre" do cabeçalho é essa âncora | `GET /api/public/stations` |
+inclinação e velocidade das gotas pela intensidade, nuvem escura em FORTE/INTENSA e raio piscando por cima da chuva em INTENSA), a chuva de 24 h e, à direita e menores, os acumulados "Essa semana" (`weekMm`, desde segunda) e "Esse mês" (`monthMm`) empilhados (`null` = "Sem dados", nunca 0 mm); mapa; seção `#como-funciona` (pluviômetro animado + passos + privacidade) — o link "Sobre" do cabeçalho é essa âncora | `GET /api/public/stations` |
 | `/mapa` | público | lista filtrável + mapa | idem |
 | `/estacoes` | público | tabela de estações públicas | idem |
 | `/estacoes/:id?tab=chuva\|leituras\|localizacao\|exportar` | público | mesmo padrão do `StationTabs`: aba Chuva (totais Última hora/Hoje/7/30 em destaque + série), **Leituras** (brutas, `ReadingsTable mode="public"`), Localização (mapa) e **Exportar** (série ou cada leitura) | `GET /api/public/stations/{id}`, `/precipitation`, `/readings` |
@@ -185,8 +185,8 @@ No gráfico, bucket sem dado vira um traço cinza "Sem dados" na base — nunca 
 A **API decide** (o front só exibe; `PublicStationSummary` e `PrecipitationTotals`):
 - `rainingNow`: chuva nos últimos 15 min (`null` = sem leitura na janela, nunca "não está chovendo"). Controla a nuvem
   com gotas do card da home. O intervalo de envio nunca passa de 15 min.
-- `lastHourMm` (= mm/h), `lastHourCoveragePct` e `lastHourIntensity` (`RainIntensity`, faixas do INMET: FRACA < 2,5;
-  MODERADA < 10; FORTE < 50; VIOLENTA ≥ 50 mm/h). `IntensityBadge` só aparece com chuva (`SEM_CHUVA`/`null` = nada).
+- `lastHourMm` (= mm/h), `lastHourCoveragePct` e `lastHourIntensity` (`RainIntensity`, faixas da WMO: FRACA < 2,5;
+  MODERADA < 10; FORTE < 50; INTENSA ≥ 50 mm/h). `IntensityBadge` só aparece com chuva (`SEM_CHUVA`/`null` = nada).
 - Onde aparece: badge do card da home (só com chuva) e card "Última hora" do `RainTotals featured` (detalhe público,
   painel do produtor e `/minhas-estacoes/:id`), onde o badge fica **sempre** abaixo da cobertura, com a taxa em mm/h
   (`IntensityBadge always`: "Sem chuva · 0,0 mm/h" quando seco, "Sem dados" sem leitura).

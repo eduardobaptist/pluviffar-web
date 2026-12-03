@@ -6,11 +6,11 @@ describe("rain-intensity", () => {
     expect(isRainIntensity(null)).toBe(false)
     expect(isRainIntensity(undefined)).toBe(false)
     expect(isRainIntensity("SEM_CHUVA")).toBe(false)
-    for (const i of ["FRACA", "MODERADA", "FORTE", "VIOLENTA"] as const) expect(isRainIntensity(i)).toBe(true)
+    for (const i of ["FRACA", "MODERADA", "FORTE", "INTENSA"] as const) expect(isRainIntensity(i)).toBe(true)
   })
 
   it("tem rótulo e cor para cada nível com chuva", () => {
     expect(INTENSITY_LABEL.MODERADA).toBe("Chuva moderada")
-    for (const i of ["FRACA", "MODERADA", "FORTE", "VIOLENTA"] as const) expect(INTENSITY_CLASS[i]).toMatch(/bg-rain-\d/)
+    for (const i of ["FRACA", "MODERADA", "FORTE", "INTENSA"] as const) expect(INTENSITY_CLASS[i]).toMatch(/bg-rain-\d/)
   })
 })

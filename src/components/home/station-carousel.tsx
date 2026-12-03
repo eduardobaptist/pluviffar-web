@@ -43,11 +43,11 @@ const CLOUD_LABEL: Record<Weather, string> = {
   unknown: "Sem leituras nas últimas 24 h",
 }
 
-type RainLevel = "FRACA" | "MODERADA" | "FORTE" | "VIOLENTA"
+type RainLevel = "FRACA" | "MODERADA" | "FORTE" | "INTENSA"
 
 /**
- * Chuva da nuvem por intensidade da última hora (INMET): mais gotas, mais grossas, mais inclinadas e mais rápidas
- * conforme a intensidade; nuvem mais escura em FORTE/VIOLENTA e raio em VIOLENTA. Cada gota: [x, atraso em s].
+ * Chuva da nuvem por intensidade da última hora (WMO): mais gotas, mais grossas, mais inclinadas e mais rápidas
+ * conforme a intensidade; nuvem mais escura em FORTE/INTENSA e raio em INTENSA. Cada gota: [x, atraso em s].
  */
 const RAIN_ANIM: Record<RainLevel, { drops: [number, number][]; dur: number; width: number; slant: number; dark?: boolean; bolt?: boolean }> = {
   FRACA: { drops: [[25, 0], [39, 0.7], [32, 1.1]], dur: 1.5, width: 2, slant: 1 },
@@ -59,7 +59,7 @@ const RAIN_ANIM: Record<RainLevel, { drops: [number, number][]; dur: number; wid
     slant: 2.5,
     dark: true,
   },
-  VIOLENTA: {
+  INTENSA: {
     // Todas sob a nuvem (x 16–51, como nas outras intensidades); o raio passa por cima.
     drops: [[16, 0], [21, 0.3], [26, 0.12], [31, 0.42], [36, 0.2], [41, 0.5], [46, 0.08], [51, 0.36], [24, 0.28], [44, 0.4]],
     dur: 0.5,
@@ -155,7 +155,7 @@ function StationSlide({ station: s, rank }: { station: Item; rank: number }) {
                   {fmtDistance(s.distanceKm)}
                 </Badge>
               ) : null}
-              {/* Intensidade da última hora (INMET, da API); sem chuva ou sem dados = nenhum badge. */}
+              {/* Intensidade da última hora (WMO, da API); sem chuva ou sem dados = nenhum badge. */}
               <IntensityBadge intensity={s.lastHourIntensity} mm={s.lastHourMm} />
             </div>
             <h3 className="line-clamp-2 text-2xl leading-tight font-bold tracking-tight md:text-3xl">{s.name}</h3>

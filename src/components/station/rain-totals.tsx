@@ -66,7 +66,7 @@ export function RainTotals({
                   cobertura <CoverageBadge value={cov} />
                 </div>
                 {it.id === "lastHour" && totals && (
-                  // Intensidade INMET sempre abaixo da cobertura, com a taxa (lastHourMm = mm/h), inclusive sem chuva.
+                  // Intensidade WMO sempre abaixo da cobertura, com a taxa (lastHourMm = mm/h), inclusive sem chuva.
                   <IntensityBadge intensity={totals.lastHourIntensity} mm={totals.lastHourMm} always className="h-auto w-fit max-w-full flex-wrap justify-start whitespace-normal" />
                 )}
               </CardHeader>
