@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/common/page-header"
 import { QueryError } from "@/components/common/query-error"
 import { useFetch } from "@/hooks/use-fetch"
 import { publicApi } from "@/lib/api/endpoints"
-import { fmt24h, fmtDateTime } from "@/lib/format"
+import { fmtDateTime, fmtMm } from "@/lib/format"
 
 export function PublicStationsPage() {
   const q = useFetch(() => publicApi.list(), [], { intervalMs: 5 * 60_000 })
@@ -64,7 +64,7 @@ export function PublicStationsPage() {
                       {s.name}
                     </Link>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{fmt24h(s.last24hMm, s.lastReadingAt)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{fmtMm(s.last24hMm)}</TableCell>
                   <TableCell className="text-muted-foreground">{fmtDateTime(s.lastReadingAt)}</TableCell>
                 </TableRow>
               ))}

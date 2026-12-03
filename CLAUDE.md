@@ -72,6 +72,7 @@ src/
     schemas.ts              schemas Zod dos formulários (limites do openapi)
     period.ts               períodos, buckets, completar lacunas (cobertura vem da API), fatiar períodos
     rain-calendar.ts        escala de cores do calendário (faixas fixas de mm/dia) e agrupamento por mês
+    rain-intensity.ts       rótulos/cores da intensidade INMET (`RainIntensity`, classificada pela API)
     export.ts               exportação CSV/XLSX (agregados de chuva ou cada leitura; coleta + geração do arquivo)
     format.ts               formatação pt-BR (mm, datas no fuso, idade, uptime, atualidade)
     geo.ts                  distância haversine e estações mais próximas
@@ -82,12 +83,12 @@ src/
     routing/                guards (RequireAuth, RequireAdmin, RedirectIfAuthed), NotFound, ErrorBoundary
     layout/                 logo, theme-toggle, app-sidebar, auth-layout
     common/                 page-header, query-error, data-pagination, confirm-action,
-                            status-badges (atualidade/cobertura), search-input, owner-select
+                            status-badges (atualidade/cobertura), intensity-badge (intensidade INMET), search-input, owner-select
     form/                   form-field, api-errors, form-root-error, *-form (estação, gateway,
                             usuário, troca de senha)
     home/                   rain-gauge-animation (SVG + keyframes `.pluvio-*` no index.css, respeita reduced-motion; usada
                             na seção "Como funciona"), station-carousel (carrossel do hero, shadcn `carousel`/embla;
-                            card com Chovendo/Choveu/Sem chuva, 24 h e acumulados da semana e do mês)
+                            card com badge de intensidade, nuvem pelo `rainingNow`, 24 h e acumulados da semana e do mês)
     station/                precipitation-chart, series-panel, period-controls, date-range-picker,
                             rain-totals (cobertura de `PrecipitationTotals`; `featured`/`windows` no painel), rain-calendar, device-summary, telemetry-tables,
                             station-map, export-form,
@@ -104,10 +105,11 @@ src/
 
 | Rota | Acesso | Conteúdo | Endpoints |
 | --- | --- | --- | --- |
-| `/` | público | hero com carrossel de estações ao lado (desktop) / abaixo (celular): mais próximas (geolocalização pedida ao abrir; sem permissão → atualizadas recentemente); cada card mostra **Chovendo** (com animação: `lastReadingMm > 0` e `lastReadingAt` de até 30 min), **Choveu** (`last24hMm > 0`, sem animação) ou **Sem chuva**, a chuva de 24 h e, à direita e menores, os acumulados "Essa semana" (`weekMm`, desde segunda) e "Esse mês" (`monthMm`) empilhados (`null` = "Sem dados", nunca 0 mm); mapa; seção `#como-funciona` (pluviômetro animado + passos + privacidade) — o link "Sobre" do cabeçalho é essa âncora | `GET /api/public/stations` |
+| `/` | público | hero com carrossel de estações ao lado (desktop) / abaixo (celular): mais próximas (geolocalização pedida ao abrir; sem permissão → atualizadas recentemente); cada card mostra o badge de **intensidade da última hora** (`lastHourIntensity` + `lastHourMm` em mm/h; `SEM_CHUVA` ou `null` = nenhum badge), a nuvem com gotas quando `rainingNow` (chuva nos últimos 15 min, decidido pela API; quantidade, espessura,
+inclinação e velocidade das gotas pela intensidade, nuvem escura em FORTE/VIOLENTA e raio piscando por cima da chuva em VIOLENTA), a chuva de 24 h e, à direita e menores, os acumulados "Essa semana" (`weekMm`, desde segunda) e "Esse mês" (`monthMm`) empilhados (`null` = "Sem dados", nunca 0 mm); mapa; seção `#como-funciona` (pluviômetro animado + passos + privacidade) — o link "Sobre" do cabeçalho é essa âncora | `GET /api/public/stations` |
 | `/mapa` | público | lista filtrável + mapa | idem |
 | `/estacoes` | público | tabela de estações públicas | idem |
-| `/estacoes/:id?tab=chuva\|localizacao\|exportar` | público | mesmo padrão do `StationTabs`: aba Chuva (totais Hoje/7/30 em destaque + série), Localização (mapa) e **Exportar série** | `GET /api/public/stations/{id}`, `/precipitation` |
+| `/estacoes/:id?tab=chuva\|leituras\|localizacao\|exportar` | público | mesmo padrão do `StationTabs`: aba Chuva (totais Última hora/Hoje/7/30 em destaque + série), **Leituras** (brutas, `ReadingsTable mode="public"`), Localização (mapa) e **Exportar** (série ou cada leitura) | `GET /api/public/stations/{id}`, `/precipitation`, `/readings` |
 | `/sobre` | público | redireciona para `/#como-funciona` | — |
 | `/entrar?redirect=` | sem sessão | login | `GET /api/auth/csrf`, `POST /api/auth/login` |
 | `/trocar-senha` | logado | troca obrigatória (`mustChangePassword`) | `PUT /api/auth/password` |
@@ -173,15 +175,26 @@ pelo intervalo de envio vigente em cada trecho (histórico do `conf`), contando 
   hoje/7/30 em destaque, com o badge de cobertura no lugar do aviso "acumulado parcial".
 - **`null` em qualquer cobertura = "não dá para estimar"** (ex.: estação que nunca reportou `conf`), **nunca 0%**: o badge
   mostra "cobertura —" com explicação, tabela/CSV ficam vazios e a situação é `COBERTURA_DESCONHECIDA`.
-- **Área pública**: mostra a cobertura igual à área logada (totais, série, gráfico, calendário e exportação). A API pública
-  entrega os percentuais e as esperadas, mas **nunca** o `sendIntervalS`.
+- **Área pública**: mostra a cobertura igual à área logada (totais, série, gráfico, calendário e exportação). O
+  `sendIntervalS` **não é confidencial** (pode aparecer na área pública).
 Faixas do badge: ≥95% boa, ≥70% parcial, abaixo disso baixa.
 No gráfico, bucket sem dado vira um traço cinza "Sem dados" na base — nunca uma barra de 0 mm.
+
+## Chovendo agora e intensidade
+
+A **API decide** (o front só exibe; `PublicStationSummary` e `PrecipitationTotals`):
+- `rainingNow`: chuva nos últimos 15 min (`null` = sem leitura na janela, nunca "não está chovendo"). Controla a nuvem
+  com gotas do card da home. O intervalo de envio nunca passa de 15 min.
+- `lastHourMm` (= mm/h), `lastHourCoveragePct` e `lastHourIntensity` (`RainIntensity`, faixas do INMET: FRACA < 2,5;
+  MODERADA < 10; FORTE < 50; VIOLENTA ≥ 50 mm/h). `IntensityBadge` só aparece com chuva (`SEM_CHUVA`/`null` = nada).
+- Onde aparece: badge do card da home (só com chuva) e card "Última hora" do `RainTotals featured` (detalhe público,
+  painel do produtor e `/minhas-estacoes/:id`), onde o badge fica **sempre** abaixo da cobertura, com a taxa em mm/h
+  (`IntensityBadge always`: "Sem chuva · 0,0 mm/h" quando seco, "Sem dados" sem leitura).
 
 ## Calendário pluviométrico
 
 O `SeriesPanel` (painel do produtor e aba Chuva dos detalhes, logado e público) tem as abas **Gráfico** e
-**Calendário**, com o mesmo período. O "Agrupar por" é só do gráfico (`PeriodControls showBucket`); o calendário
+**Calendário**, com o mesmo período (sem tabela da série: quem quer números usa a aba Leituras ou Exportar). O "Agrupar por" é só do gráfico (`PeriodControls showBucket`); o calendário
 pede sempre a série **DAY** (máx. `MAX_DAYS.DAY` = 1100 dias; acima disso mostra aviso). `components/station/rain-calendar.tsx`:
 um bloco por mês (dom–sáb) com total do mês; cada dia colorido pela faixa de chuva (`lib/rain-calendar.ts →
 RAIN_THRESHOLDS`, limites **fixos** em mm para a mesma cor valer entre estações/períodos; tokens `--rain-1…6` +
@@ -192,7 +205,7 @@ barra fixa (`sticky top-14`) por hover/foco/toque.
 **Mapas** (`StationMap`, todos os lugares): o ponto é colorido pela chuva das **últimas 24 h** com a mesma escala
 (`MapPoint.mm`; `null` = "Sem dados" hachurado, nunca 0 mm; `undefined` = ponto verde neutro, ex.: prévia do cadastro)
 e mostra a legenda compartilhada (`components/station/rain-legend.tsx`, também usada no calendário). Área pública usa
-`last24hMm` + `lastReadingAt` (`mm24h`); logado usa o `overview` — o painel do ADMIN busca um `/overview` por estação
+`last24hMm` da listagem (`null` = sem leitura em 24 h, vindo da API); logado usa o `overview` — o painel do ADMIN busca um `/overview` por estação
 (6 em paralelo) até a API trazer a chuva recente na listagem.
 
 ## Exportação CSV / XLSX
@@ -201,7 +214,7 @@ Onde: aba **Exportar** do detalhe da estação (logado e público) e página **/
 estações; link "Exportar" na lista de estações). Formulário `components/station/export-form.tsx`
 (RHF + Zod): estações, período, "Agrupar por" e formato, para todos os perfis. Padrão: **agregados de chuva**
 (série HOUR/DAY/WEEK/MONTH). O switch **"Exportar cada leitura"** desabilita o "Agrupar por" e exporta um registro por
-pacote (`/readings`); na área pública ele aparece desabilitado com explicação (a API pública não expõe leituras).
+pacote (`/readings`; na área pública, `/api/public/stations/{id}/readings`).
 Status do dispositivo não é exportado. Geração em `lib/export.ts`:
 
 - **Colunas** com nomes técnicos em pt-BR (`snake_case`, sem acento — quem exporta vai analisar em pandas/R/planilha):
@@ -237,7 +250,7 @@ Status do dispositivo não é exportado. Geração em `lib/export.ts`:
   a estação sai da lista local e o painel volta para a favorita/primeira). Abaixo, o mesmo `StationTabs` do detalhe (aba em `?tab=`). Sem mapa na aba Chuva.
 
 **`StationTabs`** (`components/station/station-tabs.tsx`, painel do produtor e `/minhas-estacoes/:id`): aba **Chuva**
-com totais Hoje/7/30 dias (`RainTotals featured`), "Mais informações" (`Collapsible` recolhido com o
+com totais Última hora (com intensidade)/Hoje/7/30 dias (`RainTotals featured`), "Mais informações" (`Collapsible` recolhido com o
 `DeviceSummary`; o gatilho já mostra a atualidade da última leitura) e `SeriesPanel` (gráfico de altura
 `clamp(18rem, 45svh, 30rem)` / calendário); abas Leituras, Status, Configuração (config atual, localização,
 histórico) e Exportar. O `overview` é buscado pela página (o cabeçalho também usa) e passado ao componente.
@@ -258,14 +271,9 @@ menta `#71e1ac` (apagado no fundo branco, ~1,6:1) e passou a ser o mesmo `#0d623
 
 TODOs para o backend (o front já tem pontos de encaixe ou paliativos marcados):
 
-- [ ] **"Sem dados" nas 24 h públicas**: `last24hMm` vem 0 tanto para "não choveu" quanto para "não houve leitura"
-      nas últimas 24 h; o front usa `lastReadingAt` para mostrar "Sem dados". Um `last24hReadingsCount` (ou `null`
-      sem leitura) resolveria (`weekMm`/`monthMm` já seguem essa regra).
 - [ ] **Exportação no servidor**: `GET /api/stations/{id}/export?dataset=series|readings&format=csv|xlsx&from&to&bucket`
       (streaming) e `GET /api/public/stations/{id}/export`. Alternativa mínima: aumentar o `size` máximo de `/readings`
       (100 → 5000) — com leitura por minuto, 93 dias = ~1340 requisições.
-- [ ] **Leituras na área pública** (`GET /api/public/stations/{id}/readings`, se a política de dados permitir): hoje o
-      switch "Exportar cada leitura" fica desabilitado no detalhe público.
 - [ ] **Última leitura/status na listagem de estações** (`lastReadingAt`, `lastStatusAt`, `batteryPct`,
       `last24hMm`) para mostrar atualidade na lista e no painel sem N chamadas a `/overview`.
 - [ ] **Resumo da rede para o painel** (`GET /api/dashboard`): totais, estações sem comunicação há 24 h,

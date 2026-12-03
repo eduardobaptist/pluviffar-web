@@ -26,7 +26,7 @@ info:
     Filtros de período usam `from`/`to` em ISO-8601 (ex.: `2026-11-10T00:00:00Z`).
   version: v1
 servers:
-- url: http://localhost:36955
+- url: http://localhost:33999
   description: Generated server url
 tags:
 - name: Autenticação
@@ -34,12 +34,13 @@ tags:
     \ → GET /me → POST /logout."
 - name: Usuários
   description: Gestão de usuários — somente ADMIN. Não há auto-cadastro.
+- name: Área pública
+  description: "Sem login. Só estações marcadas como públicas pelo dono e não excluí\
+    das (o resto → 404): nome, localização, intervalo de envio, chuva e leituras brutas.\
+    \ Nunca expõe dados do dono, chip ID, descrição nem gateway."
 - name: Gateways
   description: Gateways do produtor. PRODUCER gerencia só os próprios (os de outro
     produtor respondem 404); ADMIN gerencia todos.
-- name: Área pública
-  description: "Sem login. Só estações marcadas como públicas pelo dono: nome, localizaç\
-    ão e chuva. Nunca expõe dados do dono nem o chip ID."
 - name: Estações
   description: Estações (pluviômetros) do produtor. PRODUCER gerencia só as próprias
     (as de outro produtor respondem 404); ADMIN gerencia todas.
@@ -1787,8 +1788,8 @@ paths:
       tags:
       - Área pública
       summary: Detalhar estação pública
-      description: "Localização e chuva acumulada hoje, 24 h, 7 e 30 dias, com a cobertura\
-        \ temporal de cada janela."
+      description: "Localização, intervalo de envio atual e chuva acumulada hoje,\
+        \ 24 h, 7 e 30 dias, com a cobertura temporal de cada janela."
       operationId: get_3
       parameters:
       - name: id
@@ -1832,6 +1833,88 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
       security: []
+  /api/public/stations/{id}/readings:
+    get:
+      tags:
+      - Área pública
+      summary: Leituras brutas de estação pública
+      description: "Mesmo comportamento da rota logada GET /api/stations/{id}/readings:\
+        \ leituras do tópico dados filtradas por measuredAt em [from, to), da mais\
+        \ recente para a mais antiga (sort é ignorado). Padrão: últimas 24 h; máximo\
+        \ 93 dias."
+      operationId: readings_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        description: "Início (inclusivo), ISO-8601. Padrão: to − 24 h."
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        description: "Fim (exclusivo), ISO-8601. Padrão: agora."
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema:
+          type: integer
+          default: 50
+          minimum: 1
+      - name: sort
+        in: query
+        description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "200":
+          description: Página de leituras.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageResponseReadingResponse"
+        "404":
+          description: "STATION_NOT_FOUND (inexistente, não pública ou excluída)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "400":
+          description: "INVALID_PERIOD, PERIOD_TOO_LONG ou INVALID_PARAMETER."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "500":
+          description: INTERNAL_ERROR.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+      security: []
   /api/public/stations/{id}/precipitation:
     get:
       tags:
@@ -1839,9 +1922,8 @@ paths:
       summary: Série de chuva de estação pública
       description: "Mesma agregação e mesma cobertura temporal da área logada (hora,\
         \ dia, semana ou mês). A cobertura (expectedReadings/coveragePct, na série\
-        \ e em cada ponto) vem calculada pela API; o intervalo de envio não é exposto.\
-        \ Buckets sem leitura não aparecem em points, mas entram na cobertura da sé\
-        rie."
+        \ e em cada ponto) vem calculada pela API. Buckets sem leitura não aparecem\
+        \ em points, mas entram na cobertura da série."
       operationId: precipitation_1
       parameters:
       - name: id
@@ -2938,23 +3020,39 @@ components:
       type: object
       description: "Chuva acumulada em janelas até agora (mm) e a cobertura temporal\
         \ de cada janela. Janelas: hoje = [meia-noite no fuso, agora); 24 h, 7 e 30\
-        \ dias são móveis = [agora − N, agora)."
+        \ dias são móveis = [agora − N, agora). Inclui também \"chovendo agora\" (15\
+        \ min) e a intensidade da chuva na última hora (60 min)."
       properties:
         todayMm:
-          type: number
-          description: "Desde a meia-noite de hoje, no fuso pedido."
+          type:
+          - number
+          - "null"
+          description: "Desde a meia-noite de hoje, no fuso pedido (mm). null = nenhuma\
+            \ leitura na janela (sem dado ≠ chuva zero); 0 = houve leitura e a soma\
+            \ deu 0."
           example: 3.2
         last24hMm:
-          type: number
-          description: Últimas 24 horas.
+          type:
+          - number
+          - "null"
+          description: Últimas 24 horas (mm). null = nenhuma leitura na janela (sem
+            dado ≠ chuva zero); 0 = houve leitura e a soma deu 0.
           example: 5.6
         last7dMm:
-          type: number
-          description: "Últimos 7 dias (janela móvel: agora − 7 × 24 h)."
+          type:
+          - number
+          - "null"
+          description: "Últimos 7 dias (mm; janela móvel: agora − 7 × 24 h). null\
+            \ = nenhuma leitura na janela (sem dado ≠ chuva zero); 0 = houve leitura\
+            \ e a soma deu 0."
           example: 21.0
         last30dMm:
-          type: number
-          description: "Últimos 30 dias (janela móvel: agora − 30 × 24 h)."
+          type:
+          - number
+          - "null"
+          description: "Últimos 30 dias (mm; janela móvel: agora − 30 × 24 h). null\
+            \ = nenhuma leitura na janela (sem dado ≠ chuva zero); 0 = houve leitura\
+            \ e a soma deu 0."
           example: 87.2
         todayCoveragePct:
           type:
@@ -2992,11 +3090,54 @@ components:
             \ esperadas, máx. 100; null = intervalo de envio desconhecido ou janela\
             \ vazia, nunca 0%) dos últimos 30 dias."
           example: 91.3
-      required:
-      - last24hMm
-      - last30dMm
-      - last7dMm
-      - todayMm
+        rainingNow:
+          type:
+          - boolean
+          - "null"
+          description: "Chovendo agora: janela móvel [agora − 15 min, agora) por measuredAt,\
+            \ ignorando leituras com horário no futuro. true = a soma das leituras\
+            \ na janela é maior que 0; false = houve leitura na janela e todas tiveram\
+            \ 0 mm; null = nenhuma leitura na janela (estação sem comunicação: sem\
+            \ dado não é \"não está chovendo\")."
+          example: true
+        lastHourMm:
+          type:
+          - number
+          - "null"
+          description: "Chuva na última hora (mm), janela móvel [agora − 60 min, agora)\
+            \ por measuredAt, ignorando leituras com horário no futuro. Como a janela\
+            \ é de 1 h, é também a taxa em mm/h. null = nenhuma leitura na janela\
+            \ (sem dado não é chuva zero; nunca vem 0 nesse caso)."
+          example: 3.4
+        lastHourCoveragePct:
+          type:
+          - number
+          - "null"
+          format: double
+          description: "Cobertura temporal (%, 0–100, sem arredondar; recebidas ÷\
+            \ esperadas, máx. 100; null = intervalo de envio desconhecido ou janela\
+            \ vazia, nunca 0%) da última hora (mesma janela de lastHourMm)."
+          example: 100.0
+        lastHourIntensity:
+          anyOf:
+          - $ref: "#/components/schemas/RainIntensity"
+          - type: "null"
+          description: "Intensidade da chuva na última hora pela classificação do\
+            \ INMET (ver RainIntensity), a partir de lastHourMm. null = lastHourMm\
+            \ null (nenhuma leitura na última hora)."
+          example: MODERADA
+    RainIntensity:
+      type: string
+      description: "Intensidade da chuva na última hora (mm/h), conforme a classificaç\
+        ão do INMET (Instituto Nacional de Meteorologia): SEM_CHUVA = 0 mm/h; FRACA\
+        \ = mais de 0 e menos de 2,5 mm/h; MODERADA = de 2,5 a menos de 10 mm/h; FORTE\
+        \ = de 10 a menos de 50 mm/h; VIOLENTA = 50 mm/h ou mais."
+      enum:
+      - SEM_CHUVA
+      - FRACA
+      - MODERADA
+      - FORTE
+      - VIOLENTA
     StationOverviewResponse:
       type: object
       description: "Resumo da estação para o painel: última leitura, último status\
@@ -3106,7 +3247,7 @@ components:
     PublicStationSummary:
       type: object
       description: "Estação pública (para o mapa e os cards da home). Sem dados do\
-        \ dono, chip ID, gateway nem intervalo de envio."
+        \ dono, chip ID, descrição nem gateway."
       properties:
         id:
           type: string
@@ -3134,8 +3275,12 @@ components:
             \ com horário no futuro); null se nunca enviou."
           example: 2026-11-10T12:00:00Z
         last24hMm:
-          type: number
-          description: Chuva nas últimas 24 h (mm).
+          type:
+          - number
+          - "null"
+          description: "Chuva nas últimas 24 h (mm), janela móvel [agora − 24 h, agora].\
+            \ null = nenhuma leitura na janela (sem dado ≠ chuva zero); 0 = houve\
+            \ leitura e a soma deu 0."
           example: 5.6
         lastReadingMm:
           type:
@@ -3161,16 +3306,42 @@ components:
             \ fuso pedido até agora. null = nenhuma leitura no mês (sem dado ≠ chuva\
             \ zero)."
           example: 87.2
+        rainingNow:
+          type:
+          - boolean
+          - "null"
+          description: "Chovendo agora: janela móvel [agora − 15 min, agora) por measuredAt,\
+            \ ignorando leituras com horário no futuro. true = a soma das leituras\
+            \ na janela é maior que 0; false = houve leitura na janela e todas tiveram\
+            \ 0 mm; null = nenhuma leitura na janela (estação sem comunicação: sem\
+            \ dado não é \"não está chovendo\")."
+          example: true
+        lastHourMm:
+          type:
+          - number
+          - "null"
+          description: "Chuva na última hora (mm), janela móvel [agora − 60 min, agora)\
+            \ por measuredAt, ignorando leituras com horário no futuro. Como a janela\
+            \ é de 1 h, é também a taxa em mm/h. null = nenhuma leitura na janela\
+            \ (sem dado não é chuva zero; nunca vem 0 nesse caso)."
+          example: 3.4
+        lastHourIntensity:
+          anyOf:
+          - $ref: "#/components/schemas/RainIntensity"
+          - type: "null"
+          description: "Intensidade da chuva na última hora pela classificação do\
+            \ INMET (ver RainIntensity), a partir de lastHourMm. null = lastHourMm\
+            \ null (nenhuma leitura na última hora)."
+          example: MODERADA
       required:
       - id
-      - last24hMm
       - latitude
       - longitude
       - name
     PublicStationDetail:
       type: object
-      description: "Detalhe de uma estação pública: localização e chuva acumulada.\
-        \ Sem dados do dono e sem chip ID."
+      description: "Detalhe de uma estação pública: localização, intervalo de envio\
+        \ e chuva acumulada. Sem dados do dono, chip ID, descrição nem gateway."
       properties:
         id:
           type: string
@@ -3200,6 +3371,14 @@ components:
           type: string
           description: Fuso usado para "hoje".
           example: America/Sao_Paulo
+        sendIntervalS:
+          type:
+          - integer
+          - "null"
+          format: int32
+          description: "Intervalo de envio atual da estação, em segundos (tempo_envio\
+            \ do último conf). null = a estação nunca enviou conf."
+          example: 60
         precipitation:
           $ref: "#/components/schemas/PrecipitationTotals"
           description: Totais de chuva.

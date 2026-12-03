@@ -1,17 +1,19 @@
 import { AlertTriangle, CloudRain } from "lucide-react"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import type { PrecipitationTotals } from "@/lib/api/types"
 import { fmtMm, fmtMmValue } from "@/lib/format"
+import { IntensityBadge } from "@/components/common/intensity-badge"
 import { CoverageBadge } from "@/components/common/status-badges"
 import { cn } from "@/lib/utils"
 
-export type TotalsWindow = "today" | "last24h" | "last7d" | "last30d"
+export type TotalsWindow = "lastHour" | "today" | "last24h" | "last7d" | "last30d"
 
-type MmKey = "todayMm" | "last24hMm" | "last7dMm" | "last30dMm"
-type CoverageKey = "todayCoveragePct" | "last24hCoveragePct" | "last7dCoveragePct" | "last30dCoveragePct"
+type MmKey = "lastHourMm" | "todayMm" | "last24hMm" | "last7dMm" | "last30dMm"
+type CoverageKey = "lastHourCoveragePct" | "todayCoveragePct" | "last24hCoveragePct" | "last7dCoveragePct" | "last30dCoveragePct"
 
 const ITEMS: { id: TotalsWindow; key: MmKey; cov: CoverageKey; label: string }[] = [
+  { id: "lastHour", key: "lastHourMm", cov: "lastHourCoveragePct", label: "Última hora" },
   { id: "today", key: "todayMm", cov: "todayCoveragePct", label: "Hoje" },
   { id: "last24h", key: "last24hMm", cov: "last24hCoveragePct", label: "Últimas 24 h" },
   { id: "last7d", key: "last7dMm", cov: "last7dCoveragePct", label: "7 dias" },
@@ -24,13 +26,10 @@ const ITEMS: { id: TotalsWindow; key: MmKey; cov: CoverageKey; label: string }[]
  */
 export function RainTotals({
   totals,
-  neverReported,
   windows,
   featured = false,
 }: {
   totals: PrecipitationTotals | undefined
-  /** Estação nunca enviou leitura → "Sem dados" em vez de 0 mm. */
-  neverReported?: boolean
   /** Janelas exibidas (padrão: todas). */
   windows?: TotalsWindow[]
   /** Destaque (painel do produtor): números maiores e só o percentual de cobertura, sem o aviso "acumulado parcial". */
@@ -41,29 +40,35 @@ export function RainTotals({
     <div className={cn("grid gap-3", featured ? (items.length === 3 ? "sm:grid-cols-3" : "grid-cols-2 lg:grid-cols-4") : "grid-cols-2 lg:grid-cols-4")}>
       {items.map((it) => {
         const cov = totals?.[it.cov] ?? null
-        const value = totals && !neverReported ? totals[it.key] : null
+        // null = nenhuma leitura na janela ("Sem dados", nunca 0 mm) — vem assim da API.
+        const value = totals ? (totals[it.key] ?? null) : null
         if (featured)
           return (
-            <Card key={it.key}>
+            <Card key={it.key} className="min-w-0">
               <CardHeader>
-                <CardDescription className="flex items-center gap-2 text-base font-medium text-foreground md:text-lg">
-                  <CloudRain className="size-5 text-rain" aria-hidden /> {it.label}
+                <CardDescription className="flex min-w-0 items-center gap-2 text-lg font-normal text-foreground md:text-xl">
+                  <CloudRain className="size-5 shrink-0 text-rain" aria-hidden /> <span className="truncate">{it.label}</span>
                 </CardDescription>
-                <CardAction className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  cobertura <CoverageBadge value={cov} />
-                </CardAction>
-                <CardTitle className="text-4xl font-semibold tracking-tight tabular-nums md:text-5xl">
+                <CardTitle className="text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl md:text-5xl">
                   {!totals ? (
-                    <Skeleton className="h-10 w-32" />
+                    <Skeleton className="h-10 w-32 max-w-full" />
                   ) : value == null ? (
-                    <span className="text-3xl text-muted-foreground md:text-4xl">Sem dados</span>
+                    <span className="text-2xl text-muted-foreground md:text-3xl">Sem dados</span>
                   ) : (
                     <>
                       {fmtMmValue(value)}
-                      <span className="ml-1 text-lg font-medium text-muted-foreground md:text-xl">mm</span>
+                      <span className="ml-1 text-base font-medium text-muted-foreground sm:text-lg md:text-xl">mm</span>
                     </>
                   )}
                 </CardTitle>
+                {/* Cobertura abaixo do valor: no canto não cabe com 4 cards. */}
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                  cobertura <CoverageBadge value={cov} />
+                </div>
+                {it.id === "lastHour" && totals && (
+                  // Intensidade INMET sempre abaixo da cobertura, com a taxa (lastHourMm = mm/h), inclusive sem chuva.
+                  <IntensityBadge intensity={totals.lastHourIntensity} mm={totals.lastHourMm} always className="h-auto w-fit max-w-full flex-wrap justify-start whitespace-normal" />
+                )}
               </CardHeader>
             </Card>
           )

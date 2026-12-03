@@ -1,16 +1,14 @@
-import { CalendarDays, ChartColumn, Info, TableIcon } from "lucide-react"
+import { CalendarDays, ChartColumn, Info } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useFetch } from "@/hooks/use-fetch"
 import { publicApi, stationsApi } from "@/lib/api/endpoints"
-import { fmtMm, fmtPct } from "@/lib/format"
+import { fmtMm } from "@/lib/format"
 import type { Bucket } from "@/lib/api/types"
-import { bucketLabel, buildSeriesTable, calendarDays, dayRange, MAX_DAYS } from "@/lib/period"
+import { buildSeriesTable, calendarDays, dayRange, MAX_DAYS } from "@/lib/period"
 import { CoverageBadge } from "@/components/common/status-badges"
 import { QueryError } from "@/components/common/query-error"
 import { cn } from "@/lib/utils"
@@ -18,7 +16,7 @@ import { PeriodControls, periodFromPreset, type PeriodState } from "./period-con
 import { PrecipitationChart } from "./precipitation-chart"
 import { RainCalendar } from "./rain-calendar"
 
-/** Série de chuva com seletor de período/granularidade, abas Gráfico (agregação escolhida) / Calendário (sempre diário), resumo e tabela. */
+/** Série de chuva com seletor de período/granularidade, abas Gráfico (agregação escolhida) / Calendário (sempre diário), e resumo. */
 export function SeriesPanel({
   stationId,
   mode,
@@ -32,7 +30,6 @@ export function SeriesPanel({
   chartClassName?: string
 }) {
   const [period, setPeriod] = useState<PeriodState>(() => periodFromPreset(initial))
-  const [showTable, setShowTable] = useState(false)
   const [view, setView] = useState<"grafico" | "calendario">("grafico")
   const range = useMemo(() => dayRange(period.fromDay, period.toDay), [period.fromDay, period.toDay])
   // O calendário é sempre diário; o "Agrupar por" vale só para o gráfico.
@@ -67,11 +64,6 @@ export function SeriesPanel({
             <Skeleton className="h-6 w-60" />
           )}
         </CardDescription>
-        <CardAction>
-          <Button variant="ghost" size="sm" onClick={() => setShowTable((v) => !v)}>
-            <TableIcon data-icon="inline-start" /> {showTable ? "Ocultar tabela" : "Ver tabela"}
-          </Button>
-        </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <PeriodControls value={period} onChange={setPeriod} showBucket={view === "grafico"} />
@@ -113,30 +105,6 @@ export function SeriesPanel({
              Cobertura = leituras recebidas ÷ esperadas pelo intervalo de envio da estação (calculada pela API; “—” quando não dá para estimar).
           </AlertDescription>
         </Alert>
-        {showTable && table && (
-          <div className="max-h-96 overflow-auto rounded-lg border">
-            <Table>
-              <TableHeader className="sticky top-0 bg-muted">
-                <TableRow>
-                  <TableHead>Início</TableHead>
-                  <TableHead className="text-right">Chuva</TableHead>
-                  <TableHead className="text-right">Leituras</TableHead>
-                  <TableHead className="text-right">Cobertura</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {[...table.rows].reverse().map((r) => (
-                  <TableRow key={r.start.getTime()}>
-                    <TableCell>{bucketLabel(r.start, bucket, undefined, true)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmtMm(r.mm)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{r.readings}</TableCell>
-                    <TableCell className="text-right tabular-nums">{fmtPct(r.coverage)}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-        )}
       </CardContent>
     </Card>
   )

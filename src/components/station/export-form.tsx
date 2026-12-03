@@ -54,7 +54,7 @@ const FORMATS = [
  * Exportação de chuva das estações (CSV/XLSX): agregados por hora/dia/semana/mês ou, com o switch
  * "Exportar cada leitura", um registro por pacote (desabilita o "Agrupar por").
  * Formulário em página/aba — nunca em dialog.
- * `publicMode`: endpoints públicos (mesmas colunas, cobertura vinda da API); leituras indisponíveis (a API pública não as expõe).
+ * `publicMode`: endpoints públicos (mesmas colunas e cobertura, leituras incluídas).
  */
 export function ExportForm({
   stations,
@@ -92,7 +92,7 @@ export function ExportForm({
         {
           stations: selected,
           bucket: v.bucket,
-          raw: v.raw && !publicMode,
+          raw: v.raw,
           range: dayRange(v.range.from!, v.range.to ?? v.range.from!),
           format: v.format,
           publicMode,
@@ -177,12 +177,11 @@ export function ExportForm({
                     ))}
                   </SelectContent>
                 </Select>
-                <Field orientation="horizontal" className="w-auto shrink-0" data-disabled={publicMode || undefined}>
+                <Field orientation="horizontal" className="w-auto shrink-0">
                   <Switch
                     id="exp-raw"
-                    checked={raw && !publicMode}
+                    checked={raw}
                     onCheckedChange={(c) => form.setValue("raw", c, { shouldValidate: true })}
-                    disabled={publicMode}
                   />
                   <FieldLabel htmlFor="exp-raw" className="font-normal whitespace-nowrap">
                     Exportar cada leitura

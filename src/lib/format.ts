@@ -62,18 +62,3 @@ export function freshness(iso: string | null | undefined, sendIntervalS?: number
 }
 
 export const ROLE_LABEL = { ADMIN: "Administrador", PRODUCER: "Produtor" } as const
-
-/** Houve leitura nas últimas `hours` horas? Sem isso, um total "0 mm" seria enganoso. */
-export function hasDataWithin(iso: string | null | undefined, hours: number): boolean {
-  return !!iso && Date.now() - new Date(iso).getTime() <= hours * 3600_000
-}
-
-/** Chuva de 24 h da área pública: "Sem dados" se não houve leitura nas últimas 24 h. */
-export function fmt24h(mm: number, lastReadingAt: string | null | undefined): string {
-  return fmtMm(mm24h(mm, lastReadingAt))
-}
-
-/** Chuva de 24 h como número: `null` (sem dados) se não houve leitura nas últimas 24 h — nunca 0. */
-export function mm24h(mm: number, lastReadingAt: string | null | undefined): number | null {
-  return hasDataWithin(lastReadingAt, 24) ? mm : null
-}

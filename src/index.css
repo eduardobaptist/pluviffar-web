@@ -306,19 +306,32 @@
   100% { opacity: 0; transform: translateY(0); }
 }
 
-/* Nuvem dos cards de estação da home (components/home/nearby-stations.tsx) */
+/* Nuvem dos cards de estação da home (components/home/station-carousel.tsx); chuva por intensidade */
 .station-cloud-body { filter: drop-shadow(0 3px 6px rgb(0 0 0 / 0.08)); }
 .station-cloud-body { fill: color-mix(in oklab, var(--muted-foreground) 24%, var(--card)); }
-.dark .station-cloud-body { fill: color-mix(in oklab, var(--muted-foreground) 32%, var(--card)); }
+/* No escuro, --muted-foreground é claro: mais mistura = nuvem mais CLARA. Normal clara, temporal mais escura. */
+.dark .station-cloud-body { fill: color-mix(in oklab, var(--muted-foreground) 48%, var(--card)); }
 .dark .station-cloud-body { filter: drop-shadow(0 3px 8px rgb(0 0 0 / 0.4)); }
+.station-cloud-body--storm { fill: color-mix(in oklab, var(--muted-foreground) 55%, var(--card)); }
+.dark .station-cloud-body--storm { fill: color-mix(in oklab, var(--muted-foreground) 26%, var(--card)); }
 .station-drop { opacity: 0; animation: station-drop 1.2s linear infinite; }
 @keyframes station-drop {
   0% { transform: translateY(0); opacity: 0; }
   20%, 70% { opacity: 1; }
   100% { transform: translateY(9px); opacity: 0; }
 }
+/* Raio (chuva violenta): pisca duas vezes a cada ciclo, por cima da chuva e atrás da nuvem. */
+.station-bolt { fill: var(--warning); opacity: 0; animation: station-bolt 2.6s steps(1, end) infinite; }
+@keyframes station-bolt {
+  0%, 100% { opacity: 0; }
+  62% { opacity: 1; }
+  66% { opacity: 0; }
+  70% { opacity: 1; }
+  78% { opacity: 0; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .pluvio * { animation: none !important; }
   .pluvio-drop, .pluvio-water-r, .pluvio-toast, .station-drop { opacity: 0.85; }
+  .station-bolt { opacity: 1; }
 }

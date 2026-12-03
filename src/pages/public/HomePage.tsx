@@ -12,7 +12,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useFetch } from "@/hooks/use-fetch"
 import { useGeolocation } from "@/hooks/use-geolocation"
 import { publicApi } from "@/lib/api/endpoints"
-import { fmt24h, mm24h } from "@/lib/format"
+import { fmtMm } from "@/lib/format"
 
 /** Âncora da seção "Como funciona" (link "Sobre" do cabeçalho e `/sobre` apontam para cá). */
 const HOW_IT_WORKS_ID = "como-funciona"
@@ -136,7 +136,7 @@ export function HomePage() {
   const geo = useGeolocation()
   useScrollToHash()
   const points = useMemo<MapPoint[]>(
-    () => (q.data ?? []).map((s) => ({ id: s.id, name: s.name, lat: s.latitude, lng: s.longitude, info: [`24 h: ${fmt24h(s.last24hMm, s.lastReadingAt)}`], href: "public", mm: mm24h(s.last24hMm, s.lastReadingAt) })),
+    () => (q.data ?? []).map((s) => ({ id: s.id, name: s.name, lat: s.latitude, lng: s.longitude, info: [`24 h: ${fmtMm(s.last24hMm)}`], href: "public", mm: s.last24hMm })),
     [q.data],
   )
 
@@ -157,8 +157,7 @@ export function HomePage() {
               Chuva medida no campo,<br /> <Accent>sem sair de casa.</Accent>
             </h1>
             <p className="max-w-lg text-lg text-pretty text-muted-foreground">
-              Veja <strong className="font-semibold text-foreground">quanto choveu</strong> nas estações da rede perto de você, medido por pluviômetros
-              automáticos e atualizado a cada leitura.
+              Veja <strong className="font-semibold text-foreground">quanto choveu</strong> nas estações perto de você, atualizado a cada leitura dos pluviômetros automáticos.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <Button asChild size="lg">

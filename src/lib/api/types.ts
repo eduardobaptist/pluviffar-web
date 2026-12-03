@@ -155,16 +155,28 @@ export interface PrecipitationSeries {
 }
 
 export interface PrecipitationTotals {
-  todayMm: number
-  last24hMm: number
-  last7dMm: number
-  last30dMm: number
+  /** Acumulados por janela (mm); null = nenhuma leitura na janela (≠ 0 mm). */
+  todayMm: number | null
+  last24hMm: number | null
+  last7dMm: number | null
+  last30dMm: number | null
   /** Cobertura de cada janela (%, 0–100); null = não dá para estimar (nunca 0%). */
   todayCoveragePct?: number | null
   last24hCoveragePct?: number | null
   last7dCoveragePct?: number | null
   last30dCoveragePct?: number | null
+  /** Chovendo agora: chuva nos últimos 15 min; false = leituras só com 0 mm; null = nenhuma leitura na janela. */
+  rainingNow?: boolean | null
+  /** Chuva na última hora (mm = mm/h); null = nenhuma leitura na janela (≠ 0 mm). */
+  lastHourMm?: number | null
+  /** Cobertura da última hora (%); null = não dá para estimar (nunca 0%). */
+  lastHourCoveragePct?: number | null
+  /** Intensidade da última hora (INMET); null = sem leitura na última hora. */
+  lastHourIntensity?: RainIntensity | null
 }
+
+/** Intensidade da chuva na última hora (mm/h), classificação do INMET, calculada pela API. */
+export type RainIntensity = "SEM_CHUVA" | "FRACA" | "MODERADA" | "FORTE" | "VIOLENTA"
 
 export interface StationOverview {
   stationId: string
@@ -180,13 +192,20 @@ export interface PublicStationSummary {
   latitude: number
   longitude: number
   lastReadingAt?: string | null
-  last24hMm: number
+  /** Chuva nas últimas 24 h; null = nenhuma leitura nas últimas 24 h (≠ 0 mm). */
+  last24hMm: number | null
   /** mm da leitura mais recente; 0 = sem chuva nela; null = nunca enviou. */
   lastReadingMm?: number | null
   /** Acumulado da semana corrente (segunda 00:00 no fuso → agora); null = nenhuma leitura na semana (≠ 0 mm). */
   weekMm?: number | null
   /** Acumulado do mês corrente (dia 1 00:00 no fuso → agora); null = nenhuma leitura no mês (≠ 0 mm). */
   monthMm?: number | null
+  /** Chovendo agora (últimos 15 min); null = nenhuma leitura na janela. */
+  rainingNow?: boolean | null
+  /** Chuva na última hora (mm = mm/h); null = nenhuma leitura na janela (≠ 0 mm). */
+  lastHourMm?: number | null
+  /** Intensidade da última hora (INMET); null = sem leitura na última hora. */
+  lastHourIntensity?: RainIntensity | null
 }
 
 export interface PublicStationDetail {
@@ -196,6 +215,8 @@ export interface PublicStationDetail {
   longitude: number
   lastReadingAt?: string | null
   timezone: string
+  /** Intervalo de envio atual (s); null = nunca enviou `conf`. Não é confidencial. */
+  sendIntervalS?: number | null
   precipitation: PrecipitationTotals
 }
 

@@ -7,7 +7,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { DataPagination } from "@/components/common/data-pagination"
 import { QueryError } from "@/components/common/query-error"
 import { useFetch } from "@/hooks/use-fetch"
-import { stationsApi } from "@/lib/api/endpoints"
+import { publicApi, stationsApi } from "@/lib/api/endpoints"
 import { fmtDateTime, fmtMm, fmtNumber, fmtUptime } from "@/lib/format"
 
 const WINDOWS = [
@@ -73,9 +73,13 @@ function EmptyRow({ cols, text }: { cols: number; text: string }) {
 }
 
 /** Leituras brutas (tópico dados), mais recentes primeiro. Lacunas de seq = pacotes perdidos. */
-export function ReadingsTable({ stationId }: { stationId: string }) {
+export function ReadingsTable({ stationId, mode = "private" }: { stationId: string; mode?: "private" | "public" }) {
   const { period, page, setPage, picker } = useWindow()
-  const q = useFetch((signal) => stationsApi.readings(stationId, { ...period, page, size: 50 }, signal), [stationId, period, page], { keepPrevious: true })
+  const q = useFetch(
+    (signal) => (mode === "public" ? publicApi : stationsApi).readings(stationId, { ...period, page, size: 50 }, signal),
+    [mode, stationId, period, page],
+    { keepPrevious: true },
+  )
   const rows = q.data?.content ?? []
   return (
     <div className="flex flex-col gap-4">

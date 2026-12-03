@@ -141,4 +141,6 @@ export const publicApi = {
       query: { timezone: DEFAULT_TIMEZONE, ...p },
       ...(signal ? { signal } : {}),
     }),
+  readings: (id: string, p: PeriodParams & PageParams, signal?: AbortSignal) =>
+    api<PageResponse<Reading>>(`/api/public/stations/${id}/readings`, { query: { ...p }, ...(signal ? { signal } : {}) }),
 }

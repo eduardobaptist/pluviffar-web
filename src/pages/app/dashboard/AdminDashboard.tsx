@@ -11,7 +11,7 @@ import { stationsApi, usersApi } from "@/lib/api/endpoints"
 import { useMe } from "@/hooks/use-auth"
 import { useFetch } from "@/hooks/use-fetch"
 import { pool } from "@/lib/export"
-import { fmtMm, mm24h } from "@/lib/format"
+import { fmtMm } from "@/lib/format"
 
 function Kpi({ icon: Icon, label, value, to }: { icon: LucideIcon; label: string; value: number | undefined; to: string }) {
   return (
@@ -55,7 +55,7 @@ export function AdminDashboard() {
             located.map((s) => async () => {
               try {
                 const o = await stationsApi.overview(s.id, undefined, signal)
-                return [s.id, mm24h(o.precipitation.last24hMm, o.lastReading?.measuredAt)] as const
+                return [s.id, o.precipitation.last24hMm] as const
               } catch (e) {
                 if (signal.aborted) throw e
                 return [s.id, undefined] as const // falhou: ponto neutro, nunca "0 mm"

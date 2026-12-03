@@ -1,5 +1,5 @@
 import { Link, useParams } from "react-router"
-import { ChevronLeft, Download, LineChart, MapPin, SearchX } from "lucide-react"
+import { ChevronLeft, Download, LineChart, List, MapPin, SearchX } from "lucide-react"
 import { useMemo } from "react"
 import { z } from "zod"
 import { Badge } from "@/components/ui/badge"
@@ -14,26 +14,30 @@ import { ExportForm } from "@/components/station/export-form"
 import { RainTotals } from "@/components/station/rain-totals"
 import { SeriesPanel } from "@/components/station/series-panel"
 import { StationMap } from "@/components/station/station-map"
+import { ReadingsTable } from "@/components/station/telemetry-tables"
 import { isApiError } from "@/lib/api/client"
 import { useFetch } from "@/hooks/use-fetch"
 import { useZodSearch } from "@/hooks/use-zod-search"
 import { publicApi } from "@/lib/api/endpoints"
 import type { PublicStationDetail } from "@/lib/api/types"
-import { fmtRelative, mm24h } from "@/lib/format"
+import { fmtRelative } from "@/lib/format"
 
-const TABS = ["chuva", "localizacao", "exportar"] as const
+const TABS = ["chuva", "leituras", "localizacao", "exportar"] as const
 type Tab = (typeof TABS)[number]
 const searchSchema = z.object({ tab: z.enum(TABS).catch("chuva").default("chuva") })
 
 /** Abas da estação pública — mesmo padrão do `StationTabs` (logado), só com o que a área pública expõe. */
 function PublicStationTabs({ station: s, tab, onTabChange }: { station: PublicStationDetail; tab: Tab; onTabChange: (t: Tab) => void }) {
-  const mm = mm24h(s.precipitation.last24hMm, s.lastReadingAt)
+  const mm = s.precipitation.last24hMm
   const points = useMemo(() => [{ id: s.id, name: s.name, lat: s.latitude, lng: s.longitude, mm }], [s.id, s.name, s.latitude, s.longitude, mm])
   return (
     <Tabs value={tab} onValueChange={(t) => onTabChange(t as Tab)}>
       <TabsList className="w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] sm:w-fit [&::-webkit-scrollbar]:hidden">
         <TabsTrigger value="chuva">
           <LineChart /> Chuva
+        </TabsTrigger>
+        <TabsTrigger value="leituras">
+          <List /> Leituras
         </TabsTrigger>
         <TabsTrigger value="localizacao">
           <MapPin /> Localização
@@ -45,9 +49,12 @@ function PublicStationTabs({ station: s, tab, onTabChange }: { station: PublicSt
 
       <TabsContent value="chuva" className="pt-2">
         <div className="flex flex-col gap-4">
-          <RainTotals totals={s.precipitation} neverReported={!s.lastReadingAt} windows={["today", "last7d", "last30d"]} featured />
+          <RainTotals totals={s.precipitation} windows={["lastHour", "today", "last7d", "last30d"]} featured />
           <SeriesPanel key={s.id} stationId={s.id} mode="public" initial="7" chartClassName="h-[clamp(18rem,45svh,30rem)]" />
         </div>
+      </TabsContent>
+      <TabsContent value="leituras" className="pt-2">
+        <ReadingsTable stationId={s.id} mode="public" />
       </TabsContent>
       <TabsContent value="localizacao" className="pt-2">
         <Card>
@@ -66,7 +73,7 @@ function PublicStationTabs({ station: s, tab, onTabChange }: { station: PublicSt
         <Card>
           <CardHeader>
             <CardTitle>Exportar dados desta estação</CardTitle>
-            <CardDescription>Série de chuva em CSV ou Excel.</CardDescription>
+            <CardDescription>Série de chuva ou cada leitura, em CSV/Excel.</CardDescription>
           </CardHeader>
           <CardContent>
             <ExportForm stations={[{ id: s.id, name: s.name }]} publicMode lockStations />

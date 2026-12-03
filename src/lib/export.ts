@@ -85,11 +85,11 @@ async function fetchSeries(req: ExportRequest, st: ExportStation, signal: AbortS
   return pool(tasks, 3)
 }
 
-async function fetchReadings(st: ExportStation, range: DateRange, signal: AbortSignal, onPage: (pages: number) => void): Promise<Reading[]> {
+async function fetchReadings(st: ExportStation, range: DateRange, publicMode: boolean, signal: AbortSignal, onPage: (pages: number) => void): Promise<Reading[]> {
   // /readings: máx. 93 dias e 100 itens por requisição → fatia o período e pagina em paralelo.
   const all: Reading[] = []
   const get = (p: PeriodParams, page: number): Promise<PageResponse<Reading>> =>
-    stationsApi.readings(st.id, { ...p, page, size: 100 }, signal)
+    (publicMode ? publicApi : stationsApi).readings(st.id, { ...p, page, size: 100 }, signal)
   for (const c of chunkRange(range, MAX_DAYS.RAW)) {
     const period = { from: c.from.toISOString(), to: c.to.toISOString() }
     const first = await get(period, 0)
@@ -196,8 +196,8 @@ export async function collectSheets(req: ExportRequest, signal: AbortSignal, onP
   for (const st of req.stations) {
     const label = `Buscando ${st.name}…`
     onProgress({ done, total, label })
-    if (req.raw && !req.publicMode) {
-      const items = await fetchReadings(st, req.range, signal, (pages) => {
+    if (req.raw) {
+      const items = await fetchReadings(st, req.range, !!req.publicMode, signal, (pages) => {
         total += pages
         done += 1
         onProgress({ done, total, label })
